@@ -1,22 +1,11 @@
 import type { Metadata } from "next";
-import { Inter, Geist_Mono } from "next/font/google";
+
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "NexusChat — Realtime Messaging",
+  title: "NexusChat",
   description:
-    "The real-time workspace for modern teams. Secure, fast, and beautifully designed for seamless collaboration.",
+    "Direct messages for your team, delivered in real time, with read receipts and typing status.",
 };
 
 export default function RootLayout({
@@ -25,13 +14,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body
-        className={`${inter.variable} ${geistMono.variable} font-sans antialiased`}
-        style={{ background: "var(--nx-surface-0)", color: "var(--nx-text-primary)" }}
-      >
-        {children}
-      </body>
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://api.fontshare.com" crossOrigin="" />
+        <link
+          href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap"
+          rel="stylesheet"
+        />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font -- app router: this layout wraps every page */}
+        <link
+          href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }

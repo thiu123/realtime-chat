@@ -55,7 +55,7 @@ export class WsAuthService {
         return null;
       }
 
-      return user._id.toString();
+      return user.id;
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'token không hợp lệ';

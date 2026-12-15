@@ -1,20 +1,22 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { Message, MessageSchema } from '../messages/schemas/message.schema';
+import { MessageRead } from '../messages/entities/message-read.entity';
+import { Message } from '../messages/entities/message.entity';
+import { User } from '../users/entities/user.entity';
 import { ConversationsController } from './conversations.controller';
 import { ConversationsService } from './conversations.service';
-import {
-  Conversation,
-  ConversationSchema,
-} from './schemas/conversation.schema';
+import { Conversation } from './entities/conversation.entity';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([
-      { name: Conversation.name, schema: ConversationSchema },
-      // Đăng ký thêm Message vì service cần đếm tin nhắn chưa đọc.
-      { name: Message.name, schema: MessageSchema },
+    TypeOrmModule.forFeature([
+      Conversation,
+      // Message: service cần đếm tin nhắn chưa đọc. User: kiểm tra 2 người có tồn tại.
+      // MessageRead: bảng "đã đọc" nằm trong truy vấn đếm.
+      Message,
+      MessageRead,
+      User,
     ]),
   ],
   controllers: [ConversationsController],

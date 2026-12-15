@@ -1,39 +1,64 @@
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { cn } from "@/lib/utils";
 
 interface EmptyStateProps {
   icon: LucideIcon;
   title: string;
   description: string;
+  /** Hành động duy nhất giúp lấp đầy khoảng trống này. */
+  action?: ReactNode;
+  /** Dùng trên nền tối (sidebar). */
+  onBoard?: boolean;
+  className?: string;
 }
 
 /**
- * Khối "chưa có gì ở đây" dùng chung cho: chưa chọn cuộc trò chuyện,
- * chưa có tin nhắn, và tìm không ra cuộc trò chuyện nào.
+ * Khối "chưa có gì ở đây": nói rõ thứ gì sẽ xuất hiện và việc cần làm để có nó.
+ * Dùng khi chưa chọn cuộc trò chuyện, chưa có tin nhắn, hoặc tìm không ra kết quả.
  */
-export function EmptyState({ icon: Icon, title, description }: EmptyStateProps) {
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  action,
+  onBoard,
+  className,
+}: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center animate-fade-in">
-      <div
-        className="w-14 h-14 rounded-2xl flex items-center justify-center animate-float"
-        style={{
-          background: "var(--nx-glass-bg)",
-          border: "1px solid var(--nx-glass-border)",
-        }}
-      >
-        <Icon className="w-6 h-6" style={{ color: "var(--nx-accent-400)" }} />
-      </div>
+    <div
+      className={cn(
+        "flex flex-col items-center justify-center gap-3 px-6 py-12 text-center",
+        className,
+      )}
+    >
+      <Icon
+        aria-hidden="true"
+        className={cn("size-8", onBoard ? "text-board-muted" : "text-muted")}
+        strokeWidth={1.5}
+      />
 
-      <div>
-        <p
-          className="text-sm font-medium"
-          style={{ color: "var(--nx-text-secondary)" }}
+      <div className="space-y-1">
+        <h2
+          className={cn(
+            "text-lg",
+            onBoard ? "text-board-type" : "text-ink",
+          )}
         >
           {title}
-        </p>
-        <p className="text-xs mt-1" style={{ color: "var(--nx-text-ghost)" }}>
+        </h2>
+        <p
+          className={cn(
+            "mx-auto max-w-[34ch] text-sm",
+            onBoard ? "text-board-muted" : "text-muted",
+          )}
+        >
           {description}
         </p>
       </div>
+
+      {action}
     </div>
   );
 }

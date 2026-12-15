@@ -3,50 +3,78 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { InjectRepository } from '@nestjs/typeorm';
+import { isUUID } from 'class-validator';
+import { Not, Repository } from 'typeorm';
 
 import { CreateMessageDto } from './dto/create-message.dto';
-import { Message, MessageDocument } from './schemas/message.schema';
+import { MessageRead } from './entities/message-read.entity';
+import { Message, MessageType } from './entities/message.entity';
 
-/** Các field của người gửi được trả kèm cho client. */
-const SENDER_FIELDS = 'name email avatar';
+/**
+ * Khi trả tin nhắn về cho client, nạp kèm:
+ * - sender: người gửi (để có tên + avatar)
+ * - reads: danh sách người đã đọc
+ */
+const WITH_SENDER_AND_READS = { sender: true, reads: true } as const;
 
+/**
+ * Lưu ý về isUUID: dữ liệu từ REST đã được ValidationPipe kiểm tra, nhưng dữ liệu
+ * từ WebSocket thì KHÔNG. Nếu id là undefined, TypeORM sẽ bỏ qua điều kiện
+ * `where` và trả về dòng đầu tiên của bảng, nên ta kiểm tra id trước khi truy vấn.
+ */
 @Injectable()
 export class MessagesService {
   constructor(
-    @InjectModel(Message.name)
-    private readonly messageModel: Model<MessageDocument>,
+    @InjectRepository(Message)
+    private readonly messageRepository: Repository<Message>,
+    @InjectRepository(MessageRead)
+    private readonly readRepository: Repository<MessageRead>,
   ) {}
 
   /** Tạo tin nhắn mới. */
   async create(senderId: string, createMessageDto: CreateMessageDto) {
-    const message = new this.messageModel({
-      ...createMessageDto,
-      senderId,
-      readBy: [senderId], // người gửi coi như đã đọc tin của chính mình
-    });
-    await message.save();
+    // Bước 1: lưu tin nhắn.
+    const message = await this.messageRepository.save(
+      this.messageRepository.create({
+        conversationId: createMessageDto.conversationId,
+        senderId,
+        type: createMessageDto.type ?? MessageType.TEXT,
+        content: createMessageDto.content ?? '',
+        imageUrl: createMessageDto.imageUrl ?? null,
+      }),
+    );
 
-    // populate để client nhận được luôn tên + avatar người gửi, khỏi gọi thêm API.
-    return message.populate('senderId', SENDER_FIELDS);
+    // Bước 2: người gửi coi như đã đọc tin của chính mình.
+    await this.readRepository.save(
+      this.readRepository.create({ messageId: message.id, userId: senderId }),
+    );
+
+    // Bước 3: nạp lại để client nhận được luôn tên + avatar người gửi.
+    return this.findOne(message.id);
   }
 
   /** Toàn bộ tin nhắn của một cuộc trò chuyện, sắp xếp từ cũ đến mới. */
   findByConversation(conversationId: string) {
-    return this.messageModel
-      .find({ conversationId })
-      .populate('senderId', SENDER_FIELDS)
-      .sort({ createdAt: 1 })
-      .exec();
+    if (!isUUID(conversationId)) {
+      return [];
+    }
+
+    return this.messageRepository.find({
+      where: { conversationId },
+      relations: WITH_SENDER_AND_READS,
+      order: { createdAt: 'ASC' },
+    });
   }
 
   /** Lấy một tin nhắn, ném lỗi 404 nếu không tồn tại. */
   async findOne(messageId: string) {
-    const message = await this.messageModel
-      .findById(messageId)
-      .populate('senderId', SENDER_FIELDS)
-      .exec();
+    const message = isUUID(messageId)
+      ? await this.messageRepository.findOne({
+          where: { id: messageId },
+          relations: WITH_SENDER_AND_READS,
+        })
+      : null;
 
     if (!message) {
       throw new NotFoundException('Không tìm thấy tin nhắn');
@@ -57,22 +85,21 @@ export class MessagesService {
 
   /** Sửa nội dung tin nhắn. Chỉ người gửi mới có quyền sửa. */
   async update(messageId: string, senderId: string, content: string) {
-    const message = await this.findOwnedMessage(messageId, senderId);
+    await this.assertOwnedMessage(messageId, senderId);
+    await this.messageRepository.update(messageId, { content });
 
-    message.content = content;
-    await message.save();
-
-    return message.populate('senderId', SENDER_FIELDS);
+    return this.findOne(messageId);
   }
 
   /** Xoá tin nhắn. Chỉ người gửi mới có quyền xoá. */
   async remove(messageId: string, senderId: string) {
-    const message = await this.findOwnedMessage(messageId, senderId);
+    // Lấy conversationId TRƯỚC khi xoá, để ChatGateway biết phải báo vào phòng nào.
+    const { conversationId } = await this.assertOwnedMessage(
+      messageId,
+      senderId,
+    );
 
-    // Lấy conversationId TRƯỚC khi xoá, để ChatGateway biết phải báo vào phòng nào
-    // mà không phải tin conversationId do client gửi lên.
-    const conversationId = message.conversationId.toString();
-    await message.deleteOne();
+    await this.messageRepository.delete(messageId);
 
     return { message: 'Đã xoá tin nhắn', messageId, conversationId };
   }
@@ -82,48 +109,45 @@ export class MessagesService {
    * Trả về danh sách id vừa được đánh dấu để ChatGateway báo cho người gửi biết.
    */
   async markConversationAsRead(conversationId: string, userId: string) {
-    const filter = {
-      conversationId,
-      senderId: { $ne: userId }, // không tính tin do chính mình gửi
-      readBy: { $nin: [userId] }, // chỉ lấy tin mình chưa đọc
-    };
-
-    // Lấy id trước khi cập nhật, vì sau khi cập nhật thì không còn tin nào khớp filter.
-    const unreadMessages = await this.messageModel
-      .find(filter, { _id: 1 })
-      .lean()
-      .exec();
-
-    if (unreadMessages.length === 0) {
+    if (!isUUID(conversationId)) {
       return { messageIds: [] as string[] };
     }
 
-    const messageIds = unreadMessages.map((message) => String(message._id));
+    // Bước 1: lấy các tin do NGƯỜI KHÁC gửi, kèm danh sách người đã đọc.
+    const messagesFromOthers = await this.messageRepository.find({
+      where: { conversationId, senderId: Not(userId) },
+      relations: { reads: true },
+    });
 
-    // $addToSet: thêm userId vào mảng readBy, không thêm trùng.
-    await this.messageModel.updateMany(
-      { _id: { $in: messageIds } },
-      { $addToSet: { readBy: userId } },
+    // Bước 2: giữ lại những tin mình chưa đọc.
+    const unreadMessages = messagesFromOthers.filter(
+      (message) => !message.isReadBy(userId),
     );
 
-    return { messageIds };
+    // Bước 3: thêm một dòng "mình đã đọc" cho mỗi tin đó.
+    await this.readRepository.save(
+      unreadMessages.map((message) =>
+        this.readRepository.create({ messageId: message.id, userId }),
+      ),
+    );
+
+    return { messageIds: unreadMessages.map((message) => message.id) };
   }
 
   /**
-   * Lấy tin nhắn và kiểm tra quyền sở hữu.
+   * Kiểm tra tin nhắn tồn tại và thuộc về `senderId`.
    * Tách 2 loại lỗi cho rõ ràng: 404 (không có tin) và 403 (tin của người khác).
    */
-  private async findOwnedMessage(messageId: string, senderId: string) {
-    if (!Types.ObjectId.isValid(messageId)) {
-      throw new NotFoundException('Không tìm thấy tin nhắn');
-    }
+  private async assertOwnedMessage(messageId: string, senderId: string) {
+    const message = isUUID(messageId)
+      ? await this.messageRepository.findOne({ where: { id: messageId } })
+      : null;
 
-    const message = await this.messageModel.findById(messageId).exec();
     if (!message) {
       throw new NotFoundException('Không tìm thấy tin nhắn');
     }
 
-    if (message.senderId.toString() !== senderId) {
+    if (message.senderId !== senderId) {
       throw new ForbiddenException(
         'Bạn chỉ thao tác được với tin nhắn của mình',
       );

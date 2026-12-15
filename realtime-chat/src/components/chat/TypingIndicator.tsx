@@ -1,41 +1,23 @@
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-
 interface TypingIndicatorProps {
-  /** Tên người đang gõ. */
-  userName: string;
+  /** Tên người đang gõ, bỏ trống nếu không ai đang gõ. */
+  userName?: string;
 }
 
-/** Dòng "... is typing" hiện phía trên ô nhập tin. */
+/**
+ * Dòng "… is typing" dưới ô nhập tin.
+ * Luôn giữ chỗ một dòng để khung chat không nhảy lên xuống mỗi khi người kia bắt đầu hoặc ngừng gõ.
+ */
 export function TypingIndicator({ userName }: TypingIndicatorProps) {
   return (
-    <div
-      className="flex items-center gap-2 mb-3 text-sm"
-      style={{ color: "var(--nx-text-tertiary)" }}
+    <p
+      aria-live="polite"
+      className="h-6 truncate px-1 pt-1 text-xs text-muted"
     >
-      <Avatar className="w-6 h-6">
-        <AvatarFallback
-          className="text-xs"
-          style={{
-            background: "var(--nx-surface-4)",
-            color: "var(--nx-text-tertiary)",
-          }}
-        >
-          {userName.charAt(0).toUpperCase()}
-        </AvatarFallback>
-      </Avatar>
-
-      <span className="flex items-center gap-1">
-        {["0s", "0.2s", "0.4s"].map((delay) => (
-          <span
-            key={delay}
-            className="animate-bounce"
-            style={{ color: "var(--nx-accent-400)", animationDelay: delay }}
-          >
-            ●
-          </span>
-        ))}
-        <span className="ml-1">{userName} is typing...</span>
-      </span>
-    </div>
+      {userName ? (
+        <>
+          <span className="font-medium text-ink-2">{userName}</span> is typing…
+        </>
+      ) : null}
+    </p>
   );
 }

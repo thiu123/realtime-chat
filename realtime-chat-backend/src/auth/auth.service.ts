@@ -7,7 +7,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 
 import { CreateUserDto } from '../users/dto/create-user.dto';
-import { UserDocument } from '../users/schemas/users.schema';
+import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import { JwtPayload } from './jwt-payload.interface';
 import { LoginDto } from './dto/login.dto';
@@ -64,19 +64,19 @@ export class AuthService {
    * Ký token và chuẩn hoá dữ liệu trả về cho client.
    * Tách riêng vì cả signup và login đều cần kết quả giống hệt nhau.
    */
-  private buildAuthResponse(user: UserDocument) {
+  private buildAuthResponse(user: User) {
     const payload: JwtPayload = {
-      sub: user._id.toString(),
+      sub: user.id,
       email: user.email,
     };
 
     return {
       access_token: this.jwtService.sign(payload),
       user: {
-        id: user._id,
+        id: user.id,
         email: user.email,
         name: user.name,
-        avatar: user.avatar,
+        avatar: user.avatar ?? '',
       },
     };
   }

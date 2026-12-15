@@ -1,27 +1,30 @@
 "use client";
 
-import { PenSquare, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Plus, Search, Users } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ChatAvatar } from "./Avatar";
+import { EmptyState } from "./EmptyState";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useChatStore } from "@/stores/chat.store";
 
 interface ContactsModalProps {
   /** Gọi khi chọn một người để bắt đầu trò chuyện. */
   onSelectUser: (userId: string) => void;
+  /** Nút mở hộp thoại. Bỏ trống thì dùng nút "+" nhỏ ở tiêu đề mục Direct messages. */
+  trigger?: ReactNode;
 }
 
-/** Nút bút chì ở sidebar: mở hộp thoại chọn người để nhắn tin. */
-export function ContactsModal({ onSelectUser }: ContactsModalProps) {
+/** Hộp thoại chọn người để nhắn tin mới. */
+export function ContactsModal({ onSelectUser, trigger }: ContactsModalProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [keyword, setKeyword] = useState("");
   const users = useChatStore((state) => state.users);
@@ -51,121 +54,89 @@ export function ContactsModal({ onSelectUser }: ContactsModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <button
-          title="New message"
-          className="w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-200 cursor-pointer"
-          style={{
-            background: "var(--nx-surface-3)",
-            color: "var(--nx-text-primary)",
-          }}
-        >
-          <PenSquare className="w-4 h-4" />
-        </button>
+        {trigger ?? (
+          <button
+            type="button"
+            title="New message"
+            aria-label="New message"
+            className="flex size-6 cursor-pointer items-center justify-center rounded-md text-board-muted transition-colors duration-[var(--dur-micro)] hover:bg-board-2 hover:text-board-type focus-visible:outline-2 focus-visible:outline-accent [@media(pointer:coarse)]:size-11"
+          >
+            <Plus className="size-4" />
+          </button>
+        )}
       </DialogTrigger>
 
-      <DialogContent
-        className="sm:max-w-md text-white p-0 overflow-hidden rounded-2xl border-0"
-        style={{
-          background: "var(--nx-surface-4)",
-          border: "1px solid var(--nx-glass-border-bright)",
-        }}
-      >
-        <DialogHeader
-          className="p-6"
-          style={{
-            background: "var(--nx-surface-1)",
-            borderBottom: "1px solid var(--nx-glass-border)",
-          }}
-        >
-          <DialogTitle className="text-lg font-semibold tracking-tight">
-            New Chat
-          </DialogTitle>
-          <p className="text-sm mt-1" style={{ color: "var(--nx-text-tertiary)" }}>
-            Select a user to start chatting
-          </p>
+      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
+        <DialogHeader className="gap-1 p-5 pb-3">
+          <DialogTitle className="text-xl text-ink">New message</DialogTitle>
+          <DialogDescription>
+            Pick someone to start a direct message with.
+          </DialogDescription>
         </DialogHeader>
 
-        <div
-          className="p-4"
-          style={{ borderBottom: "1px solid var(--nx-glass-border)" }}
-        >
+        <div className="px-5 pb-3">
           <div className="relative">
             <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4"
-              style={{ color: "var(--nx-text-ghost)" }}
+              aria-hidden="true"
+              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
             />
             <Input
-              placeholder="Search users..."
+              autoFocus
+              name="contact-search"
+              autoComplete="off"
+              aria-label="Search people"
+              placeholder="Search by name or email"
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
-              className="pl-9 text-white placeholder:text-zinc-600 rounded-xl"
-              style={{
-                background: "var(--nx-surface-3)",
-                borderColor: "var(--nx-glass-border)",
-              }}
+              className="pl-9"
             />
           </div>
         </div>
 
-        <ScrollArea className="max-h-[300px] min-h-[200px] p-2">
-          {filteredUsers.length === 0 ? (
-            <div className="flex flex-col items-center justify-center p-8 gap-3">
-              <div
-                className="w-12 h-12 rounded-full flex items-center justify-center"
-                style={{
-                  border: "1px dashed var(--nx-glass-border-bright)",
-                  background: "var(--nx-glass-bg)",
-                }}
-              >
-                <Search
-                  className="w-5 h-5"
-                  style={{ color: "var(--nx-text-ghost)" }}
-                />
-              </div>
-              <p className="text-sm" style={{ color: "var(--nx-text-ghost)" }}>
-                No users found
-              </p>
-            </div>
+        <div className="max-h-80 min-h-48 overflow-y-auto border-t border-rule p-2">
+          {users.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="No one else is here yet"
+              description="People who sign up will show up in this list."
+            />
+          ) : filteredUsers.length === 0 ? (
+            <EmptyState
+              icon={Search}
+              title="No match"
+              description={`Nobody matches “${keyword.trim()}”.`}
+            />
           ) : (
-            <div className="flex flex-col gap-1 p-2">
+            <ul className="flex flex-col">
               {filteredUsers.map((user) => (
-                <button
-                  key={user._id}
-                  onClick={() => handleSelect(user._id)}
-                  className="flex items-center gap-3 p-3 rounded-xl w-full text-left transition-colors duration-200 cursor-pointer hover:bg-white/5"
-                >
-                  <Avatar className="w-10 h-10">
-                    <AvatarImage src={user.avatar || undefined} />
-                    <AvatarFallback
-                      className="text-white font-medium text-xs"
-                      style={{
-                        background:
-                          "linear-gradient(135deg, var(--nx-accent-600), var(--nx-violet-500))",
-                      }}
-                    >
-                      {user.name.charAt(0).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
+                <li key={user._id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelect(user._id)}
+                    className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left transition-colors duration-[var(--dur-micro)] hover:bg-paper-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+                  >
+                    <ChatAvatar
+                      src={user.avatar}
+                      alt={user.name}
+                      size="md"
+                      online={user.online}
+                      surface="cotton"
+                    />
 
-                  <div className="flex-1 min-w-0">
-                    <h3
-                      className="font-medium truncate text-sm"
-                      style={{ color: "var(--nx-text-primary)" }}
-                    >
-                      {user.name}
-                    </h3>
-                    <p
-                      className="text-xs truncate mt-0.5"
-                      style={{ color: "var(--nx-text-ghost)" }}
-                    >
-                      {user.email}
-                    </p>
-                  </div>
-                </button>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-ink">
+                        {user.name}
+                      </span>
+                      <span className="block truncate text-xs text-muted">
+                        {user.email}
+                      </span>
+                    </span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </ScrollArea>
+        </div>
       </DialogContent>
     </Dialog>
   );

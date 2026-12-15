@@ -11,7 +11,7 @@ import {
 } from '@nestjs/websockets';
 
 import { ConversationsService } from '../conversations/conversations.service';
-import { ConversationDocument } from '../conversations/schemas/conversation.schema';
+import { Conversation } from '../conversations/entities/conversation.entity';
 import { MessagesService } from '../messages/messages.service';
 import type {
   ChatServer,
@@ -233,7 +233,7 @@ export class ChatGateway
       // 3. Cập nhật "tin nhắn cuối" để danh sách chat sắp xếp lại đúng thứ tự.
       await this.conversationsService.updateLastMessage(
         payload.conversationId,
-        message._id.toString(),
+        message.id,
       );
 
       // 4. Gửi cho cả hai người, kể cả người đang xem đoạn chat khác.
@@ -266,9 +266,7 @@ export class ChatGateway
 
       // Phòng để gửi lấy từ chính tin nhắn, không lấy từ payload: nếu không,
       // client có thể phát sự kiện vào phòng bất kỳ.
-      this.server
-        .to(message.conversationId.toString())
-        .emit('messageUpdated', message);
+      this.server.to(message.conversationId).emit('messageUpdated', message);
 
       return { status: 'updated', message };
     } catch (error) {
@@ -410,7 +408,7 @@ export class ChatGateway
     }
 
     const isParticipant = conversation.participants.some(
-      (participant) => this.getParticipantId(participant) === userId,
+      (participant) => participant.id === userId,
     );
 
     return isParticipant ? conversation : null;
@@ -426,12 +424,12 @@ export class ChatGateway
    * không mở đoạn chat đó (nhờ room riêng của từng user).
    */
   private emitToParticipants(
-    conversation: ConversationDocument,
+    conversation: Conversation,
     event: string,
     payload: unknown,
   ) {
     const rooms = conversation.participants.map((participant) =>
-      this.getUserRoom(this.getParticipantId(participant)),
+      this.getUserRoom(participant.id),
     );
 
     // Không được truyền mảng rỗng cho .to(), vì khi đó Socket.IO gửi cho TẤT CẢ.
@@ -440,22 +438,6 @@ export class ChatGateway
     }
 
     this.server.to(rooms).emit(event, payload);
-  }
-
-  /**
-   * participants đã được .populate() nên mỗi phần tử là object user;
-   * nếu chưa populate thì nó là ObjectId. Hàm này lấy ra id dạng chuỗi cho cả hai.
-   */
-  private getParticipantId(participant: unknown) {
-    if (
-      participant &&
-      typeof participant === 'object' &&
-      '_id' in participant
-    ) {
-      return String((participant as { _id: unknown })._id);
-    }
-
-    return String(participant);
   }
 
   /** Gom một chỗ: ghi log lỗi ở server và trả về thông báo gọn cho client. */

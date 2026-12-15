@@ -1,6 +1,6 @@
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
 
-import { MessageType } from '../messages/schemas/message.schema';
+import { MessageType } from '../messages/entities/message.entity';
 
 /**
  * Kiểu dữ liệu của các sự kiện client gửi lên qua WebSocket.

@@ -10,7 +10,7 @@ import {
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import type { UserDocument } from '../users/schemas/users.schema';
+import type { User } from '../users/entities/user.entity';
 import { UpdateMessageDto } from './dto/update-message.dto';
 import { MessagesService } from './messages.service';
 
@@ -53,19 +53,15 @@ export class MessagesController {
   update(
     @Param('id') id: string,
     @Body() updateMessageDto: UpdateMessageDto,
-    @CurrentUser() user: UserDocument,
+    @CurrentUser() user: User,
   ) {
-    return this.messagesService.update(
-      id,
-      user._id.toString(),
-      updateMessageDto.content,
-    );
+    return this.messagesService.update(id, user.id, updateMessageDto.content);
   }
 
   /** DELETE /api/messages/:id */
   @UseGuards(JwtAuthGuard)
   @Delete(':id')
-  remove(@Param('id') id: string, @CurrentUser() user: UserDocument) {
-    return this.messagesService.remove(id, user._id.toString());
+  remove(@Param('id') id: string, @CurrentUser() user: User) {
+    return this.messagesService.remove(id, user.id);
   }
 }

@@ -1,176 +1,96 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
-import { Smile } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
-const EMOJI_GROUPS = [
-  {
-    name: "Smileys",
-    emojis: [
-      "😀","😁","😂","🤣","😃","😄","😅","😆","😉","😊",
-      "😋","😎","😍","🥰","😘","🤩","😜","😝","🤪","😏",
-      "😒","😞","😔","😟","😕","🙁","😣","😖","😫","😩",
-      "🥺","😢","😭","😤","😠","😡","🤬","🤯","😳","😱",
-      "😨","😰","😥","😓","🤗","🤔","🤭","🤫","🤥","😶",
-      "😐","😑","🙄","😬","🤐","🤢","🤮","🤧","😷","🤒",
-    ],
-  },
-  {
-    name: "Gestures",
-    emojis: [
-      "👍","👎","👌","✌️","🤞","🤟","🤘","🤙","👋","🤚",
-      "🖐️","✋","🙌","👏","🤲","🙏","💪","🦾","🦵","🦶",
-      "👀","👁️","👅","👄","💋","🫦","🤜","🤛","👊","✊",
-    ],
-  },
-  {
-    name: "Hearts",
-    emojis: [
-      "❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔",
-      "❣️","💕","💞","💓","💗","💖","💘","💝","💟","♥️",
-      "🫀","💌","💑","👫","👬","👭","💏",
-    ],
-  },
-  {
-    name: "Objects",
-    emojis: [
-      "🎉","🎊","🎁","🎂","🎈","🔥","⭐","✨","💫","🌟",
-      "🎵","🎶","🎤","🎧","📱","💻","⌨️","🖥️","🖨️","📷",
-      "📸","🎮","🕹️","🎯","🏆","🥇","💎","💍","👑","🪄",
-    ],
-  },
-  {
-    name: "Animals",
-    emojis: [
-      "🐶","🐱","🐭","🐹","🐰","🦊","🐻","🐼","🐨","🐯",
-      "🦁","🐮","🐷","🐸","🐵","🙈","🙉","🙊","🦄","🐔",
-      "🐧","🐦","🦆","🦅","🦉","🦇","🐺","🐗","🦓","🦒",
-    ],
-  },
-  {
-    name: "Food",
-    emojis: [
-      "🍎","🍊","🍋","🍇","🍓","🫐","🍒","🍑","🥭","🍍",
-      "🥥","🍕","🍔","🌮","🌯","🍜","🍣","🍱","🍙","🍚",
-      "🍦","🍧","🍨","🍩","🍪","🎂","🍰","🧁","🍫","🍬",
-    ],
-  },
-];
+import { Smile } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { EMOJI_GROUPS } from "@/lib/emojis";
+import { cn } from "@/lib/utils";
 
 interface EmojiPickerProps {
   onEmojiSelect: (emoji: string) => void;
 }
 
+/** Nút mặt cười mở bảng chọn emoji phía trên ô nhập. Esc hoặc bấm ra ngoài để đóng. */
 export function EmojiPickerButton({ onEmojiSelect }: EmojiPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeGroup, setActiveGroup] = useState(0);
   const pickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!isOpen) return;
+
     function handleClickOutside(event: MouseEvent) {
       if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isOpen]);
 
-  const handleEmojiClick = (emoji: string) => {
-    onEmojiSelect(emoji);
-  };
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsOpen(false);
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
 
   return (
     <div className="relative" ref={pickerRef}>
       <Button
         variant="ghost"
-        size="icon"
-        type="button"
+        size="icon-sm"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="rounded-full h-8 w-8 transition-all duration-200"
-        style={{ color: "var(--nx-text-tertiary)" }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.color = "#FBBF24";
-          e.currentTarget.style.background = "var(--nx-glass-bg-hover)";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.color = "var(--nx-text-tertiary)";
-          e.currentTarget.style.background = "transparent";
-        }}
-        title="Choose emoji"
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        aria-label="Add an emoji"
+        title="Add an emoji"
+        className="[@media(pointer:coarse)]:size-11"
       >
-        <Smile className="w-5 h-5" />
+        <Smile />
       </Button>
 
       {isOpen && (
         <div
-          className="absolute bottom-12 right-0 z-50 w-80 rounded-2xl shadow-2xl overflow-hidden animate-slide-up"
-          style={{
-            background: "var(--nx-surface-4)",
-            border: "1px solid var(--nx-glass-border-bright)",
-          }}
+          role="dialog"
+          aria-label="Emoji picker"
+          className="absolute bottom-full left-0 z-[var(--z-dropdown)] mb-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-card border border-rule bg-cotton shadow-[var(--cast-stock)]"
         >
-          {/* Tab bar */}
-          <div
-            className="flex overflow-x-auto [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-zinc-700/80 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-zinc-600"
-            style={{
-              background: "var(--nx-surface-1)",
-              borderBottom: "1px solid var(--nx-glass-border)",
-            }}
-          >
+          <div className="flex overflow-x-auto border-b border-rule [scrollbar-width:none]">
             {EMOJI_GROUPS.map((group, index) => (
               <button
                 key={group.name}
                 type="button"
                 onClick={() => setActiveGroup(index)}
-                className="px-3 py-2.5 text-xs whitespace-nowrap transition-all duration-200"
-                style={{
-                  color: activeGroup === index ? "var(--nx-accent-400)" : "var(--nx-text-ghost)",
-                  borderBottom: activeGroup === index ? "2px solid var(--nx-accent-400)" : "2px solid transparent",
-                }}
+                aria-pressed={activeGroup === index}
+                className={cn(
+                  "h-9 cursor-pointer whitespace-nowrap border-b-2 px-3 text-sm transition-colors duration-[var(--dur-micro)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+                  activeGroup === index
+                    ? "border-ink font-medium text-ink"
+                    : "border-transparent text-muted hover:text-ink",
+                )}
               >
                 {group.name}
               </button>
             ))}
           </div>
 
-          {/* Emoji grid */}
-          <div
-            className="p-2 grid grid-cols-8 gap-0.5 max-h-52 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-zinc-700/80 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-zinc-600"
-          >
+          <div className="pane-scroll grid max-h-52 grid-cols-8 gap-0.5 p-2">
             {EMOJI_GROUPS[activeGroup].emojis.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
-                onClick={() => handleEmojiClick(emoji)}
-                className="w-9 h-9 flex items-center justify-center text-xl rounded-lg transition-all duration-150 cursor-pointer"
-                style={{ background: "transparent" }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "var(--nx-glass-bg-hover)";
-                  e.currentTarget.style.transform = "scale(1.15)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = "transparent";
-                  e.currentTarget.style.transform = "scale(1)";
-                }}
+                onClick={() => onEmojiSelect(emoji)}
                 title={emoji}
+                aria-label={emoji}
+                className="flex size-9 cursor-pointer items-center justify-center rounded-md text-xl transition-colors duration-[var(--dur-micro)] hover:bg-paper-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
               >
                 {emoji}
               </button>
             ))}
-          </div>
-
-          {/* Footer */}
-          <div
-            className="px-3 py-2"
-            style={{
-              background: "var(--nx-surface-1)",
-              borderTop: "1px solid var(--nx-glass-border)",
-            }}
-          >
-            <p className="text-xs" style={{ color: "var(--nx-text-ghost)" }}>Click emoji to add to message ✨</p>
           </div>
         </div>
       )}

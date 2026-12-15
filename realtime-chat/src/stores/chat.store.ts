@@ -20,6 +20,14 @@ interface ChatState {
   loading: boolean;
   /** userId -> đang online hay không. Nhớ riêng để gắn lại mỗi khi nạp dữ liệu mới. */
   onlineUsers: Record<string, boolean>;
+  /** Từ khoá ở ô tìm kiếm trên thanh trên cùng, dùng để lọc danh sách chat. */
+  searchKeyword: string;
+  /** Đang tải lịch sử tin nhắn của cuộc trò chuyện vừa mở. */
+  messagesLoading: boolean;
+  /** Tải lịch sử tin nhắn thất bại, giao diện hiện nút "Try again". */
+  messagesError: boolean;
+  /** Tăng lên mỗi lần bấm "Try again" để hook tải lại tin nhắn. */
+  messagesReloadKey: number;
 }
 
 interface ChatActions {
@@ -28,6 +36,10 @@ interface ChatActions {
   setConversations: (conversations: Conversation[]) => void;
   addConversation: (conversation: Conversation) => void;
   setActiveConversationId: (conversationId: string) => void;
+
+  setSearchKeyword: (keyword: string) => void;
+  setMessagesStatus: (status: { loading: boolean; error: boolean }) => void;
+  retryMessages: () => void;
 
   setMessages: (messages: Message[]) => void;
   addMessage: (message: Message) => void;
@@ -57,6 +69,10 @@ const initialState: ChatState = {
   users: [],
   loading: true,
   onlineUsers: {},
+  searchKeyword: "",
+  messagesLoading: false,
+  messagesError: false,
+  messagesReloadKey: 0,
 };
 
 export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
@@ -104,12 +120,28 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
   setActiveConversationId: (conversationId) =>
     set((state) => ({
       activeConversationId: conversationId,
+      // Đổi sang đoạn chat khác thì bỏ tin nhắn cũ ngay, tránh hiện nhầm lịch sử của người trước.
+      ...(conversationId !== state.activeConversationId
+        ? { messages: [], messagesLoading: true, messagesError: false }
+        : {}),
       // Mở cuộc trò chuyện nào thì xoá luôn số tin chưa đọc của nó.
       conversations: state.conversations.map((conversation) =>
         conversation.id === conversationId
           ? { ...conversation, unreadCount: 0 }
           : conversation,
       ),
+    })),
+
+  setSearchKeyword: (keyword) => set({ searchKeyword: keyword }),
+
+  setMessagesStatus: ({ loading, error }) =>
+    set({ messagesLoading: loading, messagesError: error }),
+
+  retryMessages: () =>
+    set((state) => ({
+      messagesLoading: true,
+      messagesError: false,
+      messagesReloadKey: state.messagesReloadKey + 1,
     })),
 
   setMessages: (messages) => set({ messages }),

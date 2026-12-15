@@ -1,6 +1,5 @@
 "use client";
 
-import { Lock, Mail, Sparkles, User, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -8,7 +7,6 @@ import { useState, type FormEvent } from "react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { FormError } from "@/components/auth/FormError";
 import { PasswordField } from "@/components/auth/PasswordField";
-import { SocialAuthButtons } from "@/components/auth/SocialAuthButtons";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { TermsCheckbox } from "@/components/auth/TermsCheckbox";
 import { TextField } from "@/components/auth/TextField";
@@ -16,11 +14,8 @@ import { useRedirectIfAuthenticated } from "@/hooks/useRequireAuth";
 import { getErrorMessage } from "@/lib/errors";
 import { authService } from "@/services/auth.service";
 
-const FEATURES = [
-  { icon: Sparkles, label: "AI-powered" },
-  { icon: Lock, label: "End-to-end" },
-  { icon: Users, label: "Team spaces" },
-];
+const LINK_CLASS =
+  "font-medium text-ink underline underline-offset-4 decoration-rule-2 hover:decoration-accent-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /** Backend đang yêu cầu mật khẩu tối thiểu 6 ký tự (CreateUserDto). */
 const MIN_PASSWORD_LENGTH = 6;
@@ -66,35 +61,27 @@ export default function SignupPage() {
 
   return (
     <AuthLayout
-      headline="Start chatting in"
-      highlight="seconds."
-      description="Experience real-time communication at its best. Join 10,000+ users worldwide connecting instantly with secure, encrypted messaging."
-      features={FEATURES}
-      avatarIds={[1, 2, 3]}
-      socialProof={
+      title="Create your account"
+      subtitle="It takes a minute. You'll sign in right after."
+      footer={
         <>
-          Join <span className="text-white">10k+</span> people already chatting
+          Already have an account?{" "}
+          <Link href="/login" className={LINK_CLASS}>
+            Sign in
+          </Link>
         </>
       }
     >
-      <div className="text-center lg:text-left">
-        <h2 className="text-3xl font-bold text-white mb-2 tracking-tight">
-          Create your account
-        </h2>
-        <p style={{ color: "var(--nx-text-tertiary)" }}>
-          Enter your details to get started with NexusChat
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />
 
         <TextField
           id="name"
-          label="Full Name"
-          icon={User}
+          label="Full name"
           type="text"
-          placeholder="John Doe"
+          autoComplete="name"
+          autoFocus
+          placeholder="Your name"
           value={name}
           onChange={(event) => setName(event.target.value)}
           disabled={isLoading}
@@ -103,10 +90,10 @@ export default function SignupPage() {
 
         <TextField
           id="email"
-          label="Email Address"
-          icon={Mail}
+          label="Email address"
           type="email"
-          placeholder="name@example.com"
+          autoComplete="email"
+          placeholder="name@company.com"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           disabled={isLoading}
@@ -116,6 +103,7 @@ export default function SignupPage() {
         <PasswordField
           id="password"
           label="Password"
+          autoComplete="new-password"
           value={password}
           onChange={setPassword}
           disabled={isLoading}
@@ -124,34 +112,23 @@ export default function SignupPage() {
 
         <PasswordField
           id="confirmPassword"
-          label="Confirm Password"
+          label="Confirm password"
+          autoComplete="new-password"
           value={confirmPassword}
           onChange={setConfirmPassword}
           disabled={isLoading}
           minLength={MIN_PASSWORD_LENGTH}
         />
 
-        <TermsCheckbox checked={agreeToTerms} onChange={setAgreeToTerms} />
+        <TermsCheckbox
+          checked={agreeToTerms}
+          onChange={setAgreeToTerms}
+          disabled={isLoading}
+        />
 
-        <SubmitButton isLoading={isLoading} loadingLabel="Creating...">
-          Create Account
+        <SubmitButton isLoading={isLoading} loadingLabel="Creating account…">
+          Create account
         </SubmitButton>
-
-        <SocialAuthButtons dividerLabel="or sign up with" />
-
-        <p
-          className="text-center text-sm"
-          style={{ color: "var(--nx-text-ghost)" }}
-        >
-          Already have an account?{" "}
-          <Link
-            href="/login"
-            className="underline-offset-4 hover:underline font-medium"
-            style={{ color: "var(--nx-accent-400)" }}
-          >
-            Log in
-          </Link>
-        </p>
       </form>
     </AuthLayout>
   );

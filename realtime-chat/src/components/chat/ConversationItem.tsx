@@ -1,5 +1,4 @@
 import { ChatAvatar } from "./Avatar";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "@/types/chat";
 
@@ -9,70 +8,50 @@ interface ConversationItemProps {
   onClick: () => void;
 }
 
-/** Một dòng trong danh sách chat: avatar, tên, tin nhắn cuối, số tin chưa đọc. */
+/**
+ * Một dòng trong mục "Direct messages" của sidebar: avatar nhỏ, tên, số tin chưa đọc.
+ * Có tin chưa đọc thì tên đậm và sáng hơn, giống Slack.
+ */
 export function ConversationItem({
   conversation,
   isActive,
   onClick,
 }: ConversationItemProps) {
-  const { user, lastMessage, timestamp, unreadCount } = conversation;
+  const { user, unreadCount } = conversation;
   const hasUnread = (unreadCount ?? 0) > 0;
 
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-current={isActive ? "true" : undefined}
       className={cn(
-        "flex items-center gap-3 p-3 w-full text-left cursor-pointer rounded-xl transition-all duration-200 relative mb-0.5",
-        isActive ? "glow-bar-left" : "hover:bg-white/5",
+        "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-[var(--dur-micro)] [@media(pointer:coarse)]:h-11",
+        "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+        isActive
+          ? "bg-paper font-semibold text-ink"
+          : "hover:bg-board-2",
+        !isActive && (hasUnread ? "font-semibold text-board-type" : "text-board-muted"),
       )}
-      style={{
-        background: isActive ? "var(--nx-glass-bg-active)" : "transparent",
-      }}
     >
-      <ChatAvatar src={user.avatar} alt={user.name} online={user.online} />
+      <ChatAvatar
+        src={user.avatar}
+        alt={user.name}
+        size="xs"
+        online={user.online}
+        surface={isActive ? "paper" : "board"}
+      />
 
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between mb-1">
-          <h3
-            className="font-medium truncate text-sm"
-            style={{ color: isActive ? "white" : "var(--nx-text-primary)" }}
-          >
-            {user.name}
-          </h3>
-          <span
-            className="text-xs shrink-0 ml-2"
-            style={{ color: "var(--nx-text-ghost)" }}
-          >
-            {timestamp}
-          </span>
-        </div>
+      <span className="min-w-0 flex-1 truncate">{user.name}</span>
 
-        <div className="flex items-center justify-between">
-          <p
-            className="text-sm truncate"
-            style={{
-              color: hasUnread
-                ? "var(--nx-text-primary)"
-                : "var(--nx-text-tertiary)",
-              fontWeight: hasUnread ? 500 : 400,
-            }}
-          >
-            {lastMessage}
-          </p>
-
-          {hasUnread && (
-            <Badge
-              className="text-white text-[10px] px-2 py-0.5 rounded-full ml-2 border-0"
-              style={{
-                background:
-                  "linear-gradient(135deg, var(--nx-accent-500), var(--nx-violet-500))",
-              }}
-            >
-              {unreadCount}
-            </Badge>
-          )}
-        </div>
-      </div>
+      {hasUnread && (
+        <span
+          className="fig inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-xs text-accent-ink"
+          aria-label={`${unreadCount} unread`}
+        >
+          {unreadCount}
+        </span>
+      )}
     </button>
   );
 }

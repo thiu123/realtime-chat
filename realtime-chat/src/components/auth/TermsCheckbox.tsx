@@ -5,24 +5,22 @@ import { Checkbox } from "@/components/ui/checkbox";
 interface TermsCheckboxProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }
 
 /** Ô tích "đồng ý điều khoản" ở trang đăng ký. */
-export function TermsCheckbox({ checked, onChange }: TermsCheckboxProps) {
+export function TermsCheckbox({ checked, onChange, disabled }: TermsCheckboxProps) {
   return (
-    <div className="flex items-start space-x-2">
+    <div className="flex items-start gap-2.5">
       <Checkbox
         id="terms"
         checked={checked}
+        disabled={disabled}
         onCheckedChange={(value) => onChange(value === true)}
-        className="mt-1 border-zinc-700 data-[state=checked]:bg-indigo-500 data-[state=checked]:border-indigo-500"
+        className="mt-0.5 border-rule-2 bg-cotton"
       />
 
-      <label
-        htmlFor="terms"
-        className="text-sm leading-relaxed cursor-pointer"
-        style={{ color: "var(--nx-text-tertiary)" }}
-      >
+      <label htmlFor="terms" className="cursor-pointer text-sm leading-snug text-muted">
         I agree to the Terms of Service and Privacy Policy.
       </label>
     </div>

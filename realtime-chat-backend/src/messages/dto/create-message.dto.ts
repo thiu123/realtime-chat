@@ -1,9 +1,9 @@
-import { IsEnum, IsMongoId, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 
-import { MessageType } from '../schemas/message.schema';
+import { MessageType } from '../entities/message.entity';
 
 export class CreateMessageDto {
-  @IsMongoId({ message: 'conversationId không hợp lệ' })
+  @IsUUID('all', { message: 'conversationId không hợp lệ' })
   conversationId: string;
 
   /** Không bắt buộc vì tin nhắn ảnh có thể không có chữ. */

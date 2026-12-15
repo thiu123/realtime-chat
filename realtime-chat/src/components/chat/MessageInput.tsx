@@ -1,13 +1,12 @@
 "use client";
 
-import { Mic, Plus, Send } from "lucide-react";
+import { Plus, Send } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { EmojiPickerButton } from "./EmojiPicker";
 import { ImageAttachmentPreview } from "./ImageAttachmentPreview";
 import { TypingIndicator } from "./TypingIndicator";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useTypingNotifier } from "@/hooks/useTypingNotifier";
 import type { MessageType } from "@/types/api";
 
@@ -15,18 +14,23 @@ import type { MessageType } from "@/types/api";
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024; // 2MB
 
 interface MessageInputProps {
+  /** Tên người đang chat cùng, dùng cho gợi ý "Message …". */
+  recipientName: string;
   typingUser?: string;
   onSend: (content: string, type?: MessageType, imageUrl?: string) => void;
   onTypingChange: (isTyping: boolean) => void;
 }
 
+/** Khung soạn tin kiểu Slack: một hộp có viền, ô nhập nhiều dòng và hàng nút ở dưới. */
 export function MessageInput({
+  recipientName,
   typingUser,
   onSend,
   onTypingChange,
 }: MessageInputProps) {
   const [text, setText] = useState("");
   const [imageBase64, setImageBase64] = useState<string | null>(null);
+  const [imageError, setImageError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { handleInputChange, stopTyping } = useTypingNotifier(onTypingChange);
@@ -49,6 +53,9 @@ export function MessageInput({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
+    // Đang gõ dở bằng bộ gõ tiếng Việt/Nhật/Trung thì Enter là để chốt chữ, không phải gửi.
+    if (event.nativeEvent.isComposing) return;
+
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       handleSend();
@@ -63,107 +70,96 @@ export function MessageInput({
     if (!file) return;
 
     if (file.size > MAX_IMAGE_SIZE) {
-      alert("Ảnh quá lớn! Hãy chọn ảnh dưới 2MB.");
+      setImageError("That image is over 2 MB. Pick a smaller one.");
       return;
     }
 
+    setImageError("");
     const reader = new FileReader();
     reader.onload = () => setImageBase64(reader.result as string);
     reader.readAsDataURL(file);
   };
 
   return (
-    <div
-      className="p-4"
-      style={{
-        background: "var(--nx-surface-2)",
-        borderTop: "1px solid var(--nx-glass-border)",
-      }}
-    >
-      {typingUser && <TypingIndicator userName={typingUser} />}
-
-      {imageBase64 && (
-        <ImageAttachmentPreview
-          src={imageBase64}
-          onRemove={() => setImageBase64(null)}
-        />
-      )}
-
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          title="Send image"
-          onClick={() => fileInputRef.current?.click()}
-          className="shrink-0 rounded-full h-10 w-10 cursor-pointer hover:text-[var(--nx-accent-400)]"
-          style={{ color: "var(--nx-text-tertiary)" }}
-        >
-          <Plus className="w-5 h-5" />
-        </Button>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handlePickImage}
-          className="hidden"
-        />
-
-        <div className="flex-1 relative">
-          <Input
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-              handleInputChange(event.target.value);
-            }}
-            onKeyDown={handleKeyDown}
-            onBlur={stopTyping}
-            placeholder={
-              imageBase64 ? "Add caption (optional)..." : "Message..."
-            }
-            className="pr-20 pl-4 py-6 text-white placeholder:text-zinc-600 rounded-2xl"
-            style={{
-              background: "var(--nx-surface-3)",
-              borderColor: "var(--nx-glass-border)",
-            }}
+    <div className="shrink-0 px-5 pt-1 pb-3">
+      <div className="rounded-card border border-rule-2 bg-cotton transition-colors duration-[var(--dur-micro)] focus-within:border-muted has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus">
+        {imageBase64 && (
+          <ImageAttachmentPreview
+            src={imageBase64}
+            onRemove={() => setImageBase64(null)}
           />
+        )}
 
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+        <textarea
+          value={text}
+          name="message"
+          rows={2}
+          aria-label={`Message ${recipientName}`}
+          placeholder={
+            imageBase64 ? "Add a caption (optional)" : `Message ${recipientName}`
+          }
+          onChange={(event) => {
+            setText(event.target.value);
+            handleInputChange(event.target.value);
+          }}
+          onKeyDown={handleKeyDown}
+          onBlur={stopTyping}
+          className="autosize block max-h-52 min-h-14 w-full resize-none bg-transparent px-3 pt-3 pb-1 text-md text-print outline-none placeholder:text-muted"
+        />
+
+        <div className="flex items-center justify-between gap-2 px-2 pb-2">
+          <div className="flex items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="Attach an image"
+              aria-label="Attach an image"
+              onClick={() => fileInputRef.current?.click()}
+              className="[@media(pointer:coarse)]:size-11"
+            >
+              <Plus />
+            </Button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              aria-label="Choose an image to attach"
+              onChange={handlePickImage}
+              className="hidden"
+            />
+
             <EmojiPickerButton
               onEmojiSelect={(emoji) => setText((prev) => prev + emoji)}
             />
+          </div>
 
-            {/* Nút ghi âm mới chỉ là giao diện, chưa có chức năng. */}
+          <div className="flex items-center gap-3">
+            <p className="hidden text-xs text-muted sm:block">
+              Enter to send, Shift+Enter for a new line
+            </p>
+
             <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              title="Voice message (coming soon)"
-              disabled
-              className="rounded-full h-8 w-8"
-              style={{ color: "var(--nx-text-tertiary)" }}
+              onClick={handleSend}
+              disabled={!canSend}
+              title="Send message"
+              aria-label="Send message"
+              size="icon-sm"
+              className="w-10 [@media(pointer:coarse)]:size-11"
             >
-              <Mic className="w-5 h-5" />
+              <Send />
             </Button>
           </div>
         </div>
-
-        <Button
-          onClick={handleSend}
-          disabled={!canSend}
-          title="Send message"
-          className="shrink-0 text-white rounded-full h-11 w-11 p-0 border-0 disabled:opacity-30 cursor-pointer transition-all duration-300"
-          style={{
-            background: canSend
-              ? "linear-gradient(135deg, var(--nx-accent-500), var(--nx-violet-500))"
-              : "var(--nx-surface-4)",
-            boxShadow: canSend ? "0 0 20px rgba(99, 102, 241, 0.35)" : "none",
-          }}
-        >
-          <Send className="w-5 h-5" />
-        </Button>
       </div>
+
+      {imageError && (
+        <p role="alert" className="px-1 pt-1.5 text-xs text-error">
+          {imageError}
+        </p>
+      )}
+
+      <TypingIndicator userName={typingUser} />
     </div>
   );
 }

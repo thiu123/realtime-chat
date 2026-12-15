@@ -1,6 +1,5 @@
 "use client";
 
-import { Globe, Mail, Shield, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -8,7 +7,6 @@ import { useState, type FormEvent } from "react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { FormError } from "@/components/auth/FormError";
 import { PasswordField } from "@/components/auth/PasswordField";
-import { SocialAuthButtons } from "@/components/auth/SocialAuthButtons";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { TextField } from "@/components/auth/TextField";
 import { useRedirectIfAuthenticated } from "@/hooks/useRequireAuth";
@@ -16,11 +14,8 @@ import { getErrorMessage } from "@/lib/errors";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth.store";
 
-const FEATURES = [
-  { icon: Zap, label: "Real-time" },
-  { icon: Shield, label: "Encrypted" },
-  { icon: Globe, label: "Global CDN" },
-];
+const LINK_CLASS =
+  "font-medium text-ink underline underline-offset-4 decoration-rule-2 hover:decoration-accent-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -52,34 +47,26 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
-      headline="Connect"
-      highlight="instantly."
-      description="The real-time workspace for modern teams. Secure, fast, and beautifully designed for seamless collaboration."
-      features={FEATURES}
-      avatarIds={[4, 5, 6]}
-      socialProof={
+      title="Sign in to NexusChat"
+      subtitle="Use the email and password you signed up with."
+      footer={
         <>
-          Joined by <span className="text-white">10,000+</span> teams worldwide
+          New here?{" "}
+          <Link href="/signup" className={LINK_CLASS}>
+            Create an account
+          </Link>
         </>
       }
     >
-      <div className="text-center lg:text-left">
-        <h2 className="text-3xl font-bold text-white mb-2 tracking-tight">
-          Welcome back
-        </h2>
-        <p style={{ color: "var(--nx-text-tertiary)" }}>
-          Please enter your details to sign in.
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />
 
         <TextField
           id="email"
           label="Email address"
-          icon={Mail}
           type="email"
+          autoComplete="email"
+          autoFocus
           placeholder="name@company.com"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
@@ -90,30 +77,15 @@ export default function LoginPage() {
         <PasswordField
           id="password"
           label="Password"
+          autoComplete="current-password"
           value={password}
           onChange={setPassword}
           disabled={isLoading}
         />
 
-        <SubmitButton isLoading={isLoading} loadingLabel="Signing in...">
-          Sign In
+        <SubmitButton isLoading={isLoading} loadingLabel="Signing in…">
+          Sign in
         </SubmitButton>
-
-        <SocialAuthButtons dividerLabel="or continue with" />
-
-        <p
-          className="text-center text-sm"
-          style={{ color: "var(--nx-text-ghost)" }}
-        >
-          Don&apos;t have an account?{" "}
-          <Link
-            href="/signup"
-            className="underline-offset-4 hover:underline font-medium"
-            style={{ color: "var(--nx-accent-400)" }}
-          >
-            Create an account
-          </Link>
-        </p>
       </form>
     </AuthLayout>
   );

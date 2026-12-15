@@ -1,29 +1,20 @@
 "use client";
 
-import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronDown, Inbox, Plus, Search } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { ContactsModal } from "./ContactsModal";
-import {
-  ConversationFilters,
-  type ConversationFilter,
-} from "./ConversationFilters";
 import { ConversationItem } from "./ConversationItem";
-import { CurrentUserMenu } from "./CurrentUserMenu";
-import { EmptyState } from "./EmptyState";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { toUIConversation } from "@/lib/chat-mappers";
-import { createOrGetConversation } from "@/services/chat.service";
-import { useAuthStore } from "@/stores/auth.store";
+import { useStartChat } from "@/hooks/useStartChat";
+import { cn } from "@/lib/utils";
 import { useChatStore } from "@/stores/chat.store";
 import type { Conversation } from "@/types/chat";
 
-/** Lọc theo ô tìm kiếm + theo tab đang chọn. */
+/** Lọc theo ô tìm kiếm ở thanh trên + chế độ chỉ xem tin chưa đọc. */
 function filterConversations(
   conversations: Conversation[],
   keyword: string,
-  filter: ConversationFilter,
+  unreadOnly: boolean,
 ): Conversation[] {
   const normalized = keyword.trim().toLowerCase();
 
@@ -33,123 +24,169 @@ function filterConversations(
       conversation.user.name.toLowerCase().includes(normalized) ||
       conversation.lastMessage.toLowerCase().includes(normalized);
 
-    if (filter === "unread") {
-      return matchesKeyword && (conversation.unreadCount ?? 0) > 0;
-    }
-
-    return matchesKeyword;
+    return matchesKeyword && (!unreadOnly || (conversation.unreadCount ?? 0) > 0);
   });
 }
 
-/** Cột trái: thông tin của mình, ô tìm kiếm, bộ lọc và danh sách cuộc trò chuyện. */
-export function AppSidebar() {
-  const [keyword, setKeyword] = useState("");
-  const [filter, setFilter] = useState<ConversationFilter>("all");
+interface SectionProps {
+  title: string;
+  /** Nút nhỏ ở bên phải tiêu đề mục (ví dụ "+"). */
+  action?: ReactNode;
+  children: ReactNode;
+}
 
-  const currentUserId = useAuthStore((state) => state.user?.id);
+/** Một mục thu gọn được của sidebar, kiểu "Channels" / "Direct messages" của Slack. */
+function Section({ title, action, children }: SectionProps) {
+  const [open, setOpen] = useState(true);
+
+  return (
+    <section>
+      <div className="flex items-center justify-between pr-1">
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          className="flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-sm font-medium text-board-muted transition-colors duration-[var(--dur-micro)] hover:bg-board-2 hover:text-board-type focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [@media(pointer:coarse)]:h-11"
+        >
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "size-4 transition-transform duration-[var(--dur-micro)]",
+              !open && "-rotate-90",
+            )}
+          />
+          {title}
+        </button>
+        {action}
+      </div>
+
+      {open && <div className="mt-0.5">{children}</div>}
+    </section>
+  );
+}
+
+interface AppSidebarProps {
+  /** Gọi sau khi chọn một cuộc trò chuyện (màn hình nhỏ dùng để đóng sidebar). */
+  onConversationOpen?: () => void;
+}
+
+/** Cột trái: mục Unreads, Channels (chưa có) và Direct messages. */
+export function AppSidebar({ onConversationOpen }: AppSidebarProps) {
+  const [unreadOnly, setUnreadOnly] = useState(false);
+
   const conversations = useChatStore((state) => state.conversations);
+  const keyword = useChatStore((state) => state.searchKeyword);
   const activeConversationId = useChatStore(
     (state) => state.activeConversationId,
   );
-  const addConversation = useChatStore((state) => state.addConversation);
   const setActiveConversationId = useChatStore(
     (state) => state.setActiveConversationId,
   );
 
   const visibleConversations = useMemo(
-    () => filterConversations(conversations, keyword, filter),
-    [conversations, keyword, filter],
+    () => filterConversations(conversations, keyword, unreadOnly),
+    [conversations, keyword, unreadOnly],
   );
 
   const unreadCount = conversations.filter(
     (conversation) => (conversation.unreadCount ?? 0) > 0,
   ).length;
 
-  /** Chọn một người trong danh bạ: lấy (hoặc tạo) cuộc trò chuyện rồi mở luôn. */
-  const handleStartChat = async (participantId: string) => {
-    if (!currentUserId) return;
-
-    try {
-      const conversation = await createOrGetConversation(
-        currentUserId,
-        participantId,
-      );
-      const uiConversation = toUIConversation(conversation, currentUserId);
-
-      addConversation(uiConversation);
-      setActiveConversationId(uiConversation.id);
-    } catch (error) {
-      console.error("Không mở được cuộc trò chuyện:", error);
-    }
+  const openConversation = (conversationId: string) => {
+    setActiveConversationId(conversationId);
+    onConversationOpen?.();
   };
 
+  const handleStartChat = useStartChat(onConversationOpen);
+
+  const emptyMessage = (() => {
+    if (conversations.length === 0) return "No direct messages yet.";
+    if (unreadOnly && !keyword.trim()) return "You’re all caught up.";
+    return `Nothing matches “${keyword.trim()}”.`;
+  })();
+
   return (
-    <div
-      className="w-full h-full flex flex-col"
-      style={{
-        background: "var(--nx-surface-1)",
-        borderRight: "1px solid var(--nx-glass-border)",
-      }}
+    <nav
+      aria-label="Conversations"
+      className="flex h-full w-full flex-col bg-board text-board-type"
     >
-      <div className="px-4 pt-5 pb-2">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <CurrentUserMenu />
-            <h1
-              className="text-2xl font-bold tracking-tight"
-              style={{ color: "var(--nx-text-primary)" }}
+      <div className="pane-scroll flex-1 space-y-3 px-3 py-3">
+        <button
+          type="button"
+          onClick={() => setUnreadOnly((value) => !value)}
+          aria-pressed={unreadOnly}
+          className={cn(
+            "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm transition-colors duration-[var(--dur-micro)] [@media(pointer:coarse)]:h-11",
+            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+            unreadOnly
+              ? "bg-paper font-semibold text-ink"
+              : "text-board-muted hover:bg-board-2 hover:text-board-type",
+          )}
+        >
+          <Inbox aria-hidden="true" className="size-4" />
+          <span className="flex-1 text-left">Unreads</span>
+          {unreadCount > 0 && (
+            <span className="fig inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs text-accent-ink">
+              {unreadCount}
+            </span>
+          )}
+        </button>
+
+        <Section
+          title="Channels"
+          action={
+            <button
+              type="button"
+              disabled
+              title="Channels are coming soon"
+              aria-label="Add a channel (coming soon)"
+              className="flex size-6 cursor-not-allowed items-center justify-center rounded-md text-board-muted opacity-55"
             >
-              Chats
-            </h1>
-          </div>
+              <Plus className="size-4" />
+            </button>
+          }
+        >
+          <p className="px-2 py-1 text-sm text-board-muted">
+            Channels aren’t available yet. Direct messages work today.
+          </p>
+        </Section>
 
-          <ContactsModal onSelectUser={handleStartChat} />
-        </div>
-
-        <div className="relative mb-3">
-          <Search
-            className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4"
-            style={{ color: "var(--nx-text-ghost)" }}
-          />
-          <Input
-            placeholder="Search conversations"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            className="pl-10 text-sm rounded-full h-9 border-0"
-            style={{
-              background: "var(--nx-surface-3)",
-              color: "var(--nx-text-primary)",
-            }}
-          />
-        </div>
-
-        <ConversationFilters
-          value={filter}
-          onChange={setFilter}
-          unreadCount={unreadCount}
-        />
+        <Section title="Direct messages" action={<ContactsModal onSelectUser={handleStartChat} />}>
+          {visibleConversations.length === 0 ? (
+            <div className="space-y-2 px-2 py-1">
+              <p className="text-sm text-board-muted">
+                {emptyMessage}
+              </p>
+              {conversations.length === 0 && (
+                <ContactsModal
+                  onSelectUser={handleStartChat}
+                  trigger={
+                    <button
+                      type="button"
+                      className="flex h-8 cursor-pointer items-center gap-2 rounded-md bg-board-2 px-3 text-sm font-medium text-board-type transition-colors duration-[var(--dur-micro)] hover:bg-board-3 focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      <Search aria-hidden="true" className="size-4" />
+                      Find someone to message
+                    </button>
+                  }
+                />
+              )}
+            </div>
+          ) : (
+            <ul className="space-y-0.5">
+              {visibleConversations.map((conversation) => (
+                <li key={conversation.id}>
+                  <ConversationItem
+                    conversation={conversation}
+                    isActive={conversation.id === activeConversationId}
+                    onClick={() => openConversation(conversation.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
       </div>
-
-      <ScrollArea className="flex-1 px-2 mt-1">
-        {visibleConversations.length === 0 ? (
-          <EmptyState
-            icon={Search}
-            title="No conversations"
-            description="Start a new conversation"
-          />
-        ) : (
-          <div className="py-1">
-            {visibleConversations.map((conversation) => (
-              <ConversationItem
-                key={conversation.id}
-                conversation={conversation}
-                isActive={conversation.id === activeConversationId}
-                onClick={() => setActiveConversationId(conversation.id)}
-              />
-            ))}
-          </div>
-        )}
-      </ScrollArea>
-    </div>
+    </nav>
   );
 }

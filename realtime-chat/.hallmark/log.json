@@ -1,0 +1,27 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "coral",
+  "axes": "light/grotesk-sans/warm",
+  "hero": "none (app screen)",
+  "nav": "top bar with search + ink sidebar",
+  "footer": "none",
+  "imagery": "none",
+  "photos": [],
+  "entry": "chat workspace",
+  "fingerprint": "slack-pattern-dm-workspace",
+  "sections": [
+   "top bar",
+   "sidebar",
+   "message pane",
+   "composer",
+   "details panel"
+  ],
+  "signature": "flat message row, time in the gutter on hover",
+  "waived": [],
+  "prompt": "Slack-like UI for the realtime chat app",
+  "date": "2026-12-15",
+  "mode": "build"
+ }
+]

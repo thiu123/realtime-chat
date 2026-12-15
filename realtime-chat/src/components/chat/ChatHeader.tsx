@@ -1,4 +1,4 @@
-import { MoreVertical, Phone, Search, Video } from "lucide-react";
+import { Info, Phone, Video } from "lucide-react";
 
 import { ChatAvatar } from "./Avatar";
 import { Button } from "@/components/ui/button";
@@ -7,52 +7,36 @@ import type { User } from "@/types/chat";
 interface ChatHeaderProps {
   /** Người đang chat cùng. */
   user: User;
+  detailsOpen: boolean;
+  onToggleDetails: () => void;
 }
 
-/** Các nút gọi điện / gọi video / tìm kiếm mới chỉ là giao diện, chưa có chức năng. */
+/** Hai nút gọi mới chỉ là giao diện, chưa có chức năng. */
 const PLACEHOLDER_ACTIONS = [
   { icon: Phone, label: "Voice call" },
   { icon: Video, label: "Video call" },
-  { icon: Search, label: "Search in conversation" },
-  { icon: MoreVertical, label: "More options" },
 ];
 
-/** Thanh trên cùng của khung chat: tên + trạng thái online của người kia. */
-export function ChatHeader({ user }: ChatHeaderProps) {
-  const statusColor = user.online
-    ? "var(--nx-online)"
-    : "var(--nx-text-tertiary)";
-
+/** Thanh trên cùng của khung chat: tên + trạng thái của người kia, nút mở panel thông tin. */
+export function ChatHeader({
+  user,
+  detailsOpen,
+  onToggleDetails,
+}: ChatHeaderProps) {
   return (
-    <div
-      className="h-16 w-full px-6 flex items-center justify-between"
-      style={{
-        background: "var(--nx-surface-2)",
-        borderBottom: "1px solid var(--nx-glass-border)",
-      }}
-    >
-      <div className="flex items-center gap-3">
+    <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-rule px-5">
+      <div className="flex min-w-0 items-center gap-3">
         <ChatAvatar
           src={user.avatar}
           alt={user.name}
-          size="sm"
+          size="md"
           online={user.online}
+          surface="paper"
         />
 
-        <div>
-          <h2 className="font-semibold text-white text-sm">{user.name}</h2>
-          <p
-            className="text-xs flex items-center gap-1.5"
-            style={{ color: statusColor }}
-          >
-            <span
-              className="w-1.5 h-1.5 rounded-full"
-              style={{
-                background: user.online
-                  ? "var(--nx-online)"
-                  : "var(--nx-text-ghost)",
-              }}
-            />
+        <div className="min-w-0">
+          <h1 className="truncate text-lg leading-tight">{user.name}</h1>
+          <p className="text-xs text-muted">
             {user.online ? "Online" : "Offline"}
           </p>
         </div>
@@ -65,13 +49,25 @@ export function ChatHeader({ user }: ChatHeaderProps) {
             variant="ghost"
             size="icon"
             title={`${label} (coming soon)`}
+            aria-label={`${label} (coming soon)`}
             disabled
-            className="rounded-lg h-9 w-9"
-            style={{ color: "var(--nx-text-tertiary)" }}
+            className="[@media(pointer:coarse)]:size-11"
           >
-            <Icon className="w-[18px] h-[18px]" />
+            <Icon />
           </Button>
         ))}
+
+        <Button
+          variant={detailsOpen ? "secondary" : "ghost"}
+          size="icon"
+          onClick={onToggleDetails}
+          aria-pressed={detailsOpen}
+          title="Conversation details"
+          aria-label="Conversation details"
+          className="[@media(pointer:coarse)]:size-11"
+        >
+          <Info />
+        </Button>
       </div>
     </div>
   );

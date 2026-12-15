@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+
 interface MessageEditorProps {
   initialContent: string;
   onSave: (content: string) => void;
@@ -38,6 +40,9 @@ export function MessageEditor({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Đang gõ dở bằng bộ gõ tiếng Việt/Nhật/Trung thì Enter là để chốt chữ, không phải lưu.
+    if (event.nativeEvent.isComposing) return;
+
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       handleSave();
@@ -47,45 +52,29 @@ export function MessageEditor({
   };
 
   return (
-    <div className="flex flex-col gap-2 w-full min-w-[220px]">
+    <div className="mt-1 rounded-card border border-rule-2 bg-cotton p-2 focus-within:border-muted has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus">
       <textarea
         ref={textareaRef}
         value={content}
+        name="edit-message"
+        aria-label="Edit message"
         onChange={(event) => setContent(event.target.value)}
         onKeyDown={handleKeyDown}
         rows={2}
-        className="px-4 py-2.5 text-sm rounded-2xl resize-none text-white outline-none min-h-[60px]"
-        style={{
-          background: "var(--nx-surface-3)",
-          border: "1px solid var(--nx-accent-500)",
-          boxShadow: "0 0 0 2px rgba(99,102,241,0.2)",
-        }}
+        className="autosize block max-h-60 min-h-12 w-full resize-none bg-transparent px-1 py-1 text-md text-print outline-none"
       />
 
-      <div className="flex gap-2 self-end text-xs">
-        <button
-          onClick={onCancel}
-          className="px-3 py-1 rounded-lg transition-colors cursor-pointer"
-          style={{
-            background: "var(--nx-surface-3)",
-            border: "1px solid var(--nx-glass-border)",
-            color: "var(--nx-text-tertiary)",
-          }}
-        >
-          Cancel
-        </button>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="text-xs text-muted">Enter to save, Esc to cancel</p>
 
-        <button
-          onClick={handleSave}
-          disabled={!canSave}
-          className="px-3 py-1 rounded-lg text-white transition-opacity disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-          style={{
-            background:
-              "linear-gradient(135deg, var(--nx-accent-500), var(--nx-violet-500))",
-          }}
-        >
-          Save
-        </button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button size="sm" onClick={handleSave} disabled={!canSave}>
+            Save
+          </Button>
+        </div>
       </div>
     </div>
   );

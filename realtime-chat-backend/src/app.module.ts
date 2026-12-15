@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { MongooseModule } from '@nestjs/mongoose';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
@@ -18,13 +18,29 @@ import { UsersModule } from './users/users.module';
     // Đọc file .env. isGlobal: true -> mọi module đều inject được ConfigService.
     ConfigModule.forRoot({ isGlobal: true }),
 
-    // Kết nối MongoDB. Dùng forRootAsync vì cần ConfigService đọc .env xong trước.
-    MongooseModule.forRootAsync({
+    // Kết nối MySQL. Dùng forRootAsync vì cần ConfigService đọc .env xong trước.
+    TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        uri:
-          config.get<string>('MONGODB_URL') ??
-          'mongodb://localhost:27017/realtime-chat',
+        type: 'mysql' as const,
+        host: config.get<string>('DB_HOST') ?? 'localhost',
+        port: Number(config.get<string>('DB_PORT') ?? 3306),
+        username: config.get<string>('DB_USERNAME') ?? 'root',
+        password: config.get<string>('DB_PASSWORD') ?? '',
+        database: config.get<string>('DB_NAME') ?? 'realtime_chat',
+        // utf8mb4 để lưu được emoji và tiếng Việt có dấu.
+        charset: 'utf8mb4',
+        // Đọc/ghi giờ theo UTC để ngày giờ trả về client không bị lệch múi giờ.
+        timezone: 'Z',
+        // Tự gom các entity đã đăng ký bằng TypeOrmModule.forFeature ở từng module.
+        autoLoadEntities: true,
+        // synchronize: tự tạo/sửa bảng cho khớp với entity. Tiện khi đang học và
+        // phát triển, nhưng có thể làm mất dữ liệu nếu sửa entity -> KHÔNG bật khi
+        // chạy thật (mặc định tắt khi NODE_ENV=production, hoặc ép bằng DB_SYNCHRONIZE).
+        synchronize:
+          config.get<string>('DB_SYNCHRONIZE') !== undefined
+            ? config.get<string>('DB_SYNCHRONIZE') === 'true'
+            : config.get<string>('NODE_ENV') !== 'production',
       }),
     }),
 

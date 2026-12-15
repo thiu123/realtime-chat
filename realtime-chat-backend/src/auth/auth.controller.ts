@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 
 import { CreateUserDto } from '../users/dto/create-user.dto';
-import type { UserDocument } from '../users/schemas/users.schema';
+import type { User } from '../users/entities/user.entity';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -29,7 +29,7 @@ export class AuthController {
    */
   @UseGuards(JwtAuthGuard)
   @Get('profile')
-  getProfile(@CurrentUser() user: UserDocument) {
+  getProfile(@CurrentUser() user: User) {
     return user;
   }
 }

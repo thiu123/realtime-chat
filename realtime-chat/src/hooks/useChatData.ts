@@ -25,6 +25,7 @@ export function useChatData() {
   const activeConversationId = useChatStore(
     (state) => state.activeConversationId,
   );
+  const messagesReloadKey = useChatStore((state) => state.messagesReloadKey);
 
   // 1. Tải danh sách ban đầu.
   useEffect(() => {
@@ -73,19 +74,34 @@ export function useChatData() {
     // Vào phòng để nhận sự kiện realtime của riêng cuộc trò chuyện này.
     chatSocket.joinConversation(activeConversationId);
 
+    // Người dùng đổi đoạn chat khi request cũ chưa xong thì bỏ kết quả cũ đi.
+    let cancelled = false;
+
     const loadMessages = async () => {
+      store.setMessagesStatus({ loading: true, error: false });
+
       try {
         const messages = await getMessages(activeConversationId);
+        if (cancelled) return;
+
         store.setMessages(messages.map(toUIMessage));
+        store.setMessagesStatus({ loading: false, error: false });
 
         // Mở ra là coi như đã đọc.
         store.markConversationRead(activeConversationId);
         chatSocket.markAsRead({ conversationId: activeConversationId });
       } catch (error) {
+        if (cancelled) return;
+
         console.error("Không tải được tin nhắn:", error);
+        store.setMessagesStatus({ loading: false, error: true });
       }
     };
 
     void loadMessages();
-  }, [activeConversationId, currentUserId]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConversationId, currentUserId, messagesReloadKey]);
 }

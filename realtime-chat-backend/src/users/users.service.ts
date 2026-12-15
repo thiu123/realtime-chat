@@ -1,13 +1,21 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { InjectRepository } from '@nestjs/typeorm';
+import { isUUID } from 'class-validator';
+import { Repository } from 'typeorm';
 
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { User, UserDocument } from './schemas/users.schema';
+import { User } from './entities/user.entity';
 
-/** Loại bỏ trường password khỏi kết quả trả về cho client. */
-const WITHOUT_PASSWORD = '-password';
+/** Các cột được lấy ra khi trả user cho client: cố ý KHÔNG có password. */
+const PUBLIC_FIELDS = {
+  id: true,
+  name: true,
+  email: true,
+  avatar: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 
 /**
  * Service = nơi chứa logic nghiệp vụ và thao tác với database.
@@ -16,8 +24,9 @@ const WITHOUT_PASSWORD = '-password';
 @Injectable()
 export class UsersService {
   constructor(
-    @InjectModel(User.name)
-    private readonly userModel: Model<UserDocument>,
+    // Repository = "cái cửa" để đọc/ghi bảng users: find, save, update, delete...
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
   ) {}
 
   /**
@@ -25,12 +34,18 @@ export class UsersService {
    * Lưu ý: password truyền vào phải được hash sẵn (xem AuthService.signup).
    */
   create(createUserDto: CreateUserDto) {
-    return this.userModel.create(createUserDto);
+    const user = this.userRepository.create({
+      name: (createUserDto.name ?? '').trim(),
+      email: createUserDto.email.trim(),
+      password: createUserDto.password,
+    });
+
+    return this.userRepository.save(user);
   }
 
   /** Danh sách tất cả user (dùng để chọn người muốn nhắn tin). */
   findAll() {
-    return this.userModel.find().select(WITHOUT_PASSWORD).exec();
+    return this.userRepository.find({ select: PUBLIC_FIELDS });
   }
 
   /**
@@ -38,12 +53,14 @@ export class UsersService {
    * Dùng cho các luồng nội bộ cần tự xử lý trường hợp "không tìm thấy" (ví dụ: JWT).
    */
   async findById(id: string) {
-    // Id sai định dạng ObjectId sẽ làm Mongoose ném lỗi -> kiểm tra trước cho an toàn.
-    if (!Types.ObjectId.isValid(id)) {
+    if (!isUUID(id)) {
       return null;
     }
 
-    return this.userModel.findById(id).select(WITHOUT_PASSWORD).exec();
+    return this.userRepository.findOne({
+      where: { id },
+      select: PUBLIC_FIELDS,
+    });
   }
 
   /** Giống findById nhưng ném lỗi 404 nếu không tìm thấy -> dùng cho REST API. */
@@ -61,26 +78,30 @@ export class UsersService {
    * so sánh mật khẩu khi đăng nhập.
    */
   findByEmail(email: string) {
-    return this.userModel.findOne({ email }).exec();
+    return this.userRepository.findOne({ where: { email: email.trim() } });
   }
 
-  /** Cập nhật thông tin user, trả về bản ghi sau khi sửa (new: true). */
+  /** Cập nhật thông tin user, trả về bản ghi sau khi sửa. */
   async update(id: string, updateUserDto: UpdateUserDto) {
-    const user = await this.userModel
-      .findByIdAndUpdate(id, updateUserDto, { new: true })
-      .select(WITHOUT_PASSWORD)
-      .exec();
-
-    if (!user) {
-      throw new NotFoundException('Không tìm thấy người dùng');
+    const changes: Partial<Pick<User, 'name' | 'avatar'>> = {};
+    if (updateUserDto.name !== undefined) {
+      changes.name = updateUserDto.name.trim();
+    }
+    if (updateUserDto.avatar !== undefined) {
+      changes.avatar = updateUserDto.avatar;
     }
 
-    return user;
+    // Không có gì để sửa thì chỉ cần kiểm tra user còn tồn tại.
+    if (Object.keys(changes).length > 0 && isUUID(id)) {
+      await this.userRepository.update(id, changes);
+    }
+
+    return this.findOne(id);
   }
 
   async remove(id: string) {
-    const user = await this.userModel.findByIdAndDelete(id).exec();
-    if (!user) {
+    const result = isUUID(id) ? await this.userRepository.delete(id) : null;
+    if (!result?.affected) {
       throw new NotFoundException('Không tìm thấy người dùng');
     }
 

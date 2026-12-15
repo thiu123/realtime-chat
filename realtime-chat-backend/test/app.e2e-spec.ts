@@ -7,7 +7,7 @@ import { AppModule } from './../src/app.module';
 
 /**
  * Test e2e: dựng cả ứng dụng rồi gọi HTTP thật vào nó.
- * Cần MongoDB đang chạy vì AppModule có kết nối database.
+ * Cần MySQL đang chạy vì AppModule có kết nối database.
  */
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;

@@ -3,26 +3,39 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { InjectRepository } from '@nestjs/typeorm';
+import { isUUID } from 'class-validator';
+import { In, Not, Repository } from 'typeorm';
 
-import { Message, MessageDocument } from '../messages/schemas/message.schema';
-import {
-  Conversation,
-  ConversationDocument,
-} from './schemas/conversation.schema';
+import { Message } from '../messages/entities/message.entity';
+import { User } from '../users/entities/user.entity';
+import { Conversation } from './entities/conversation.entity';
 
-/** Các field của User được trả kèm khi populate (không lộ email/password thừa). */
-const USER_FIELDS = 'name email avatar';
+/**
+ * Khi trả cuộc trò chuyện về cho client, nạp kèm:
+ * - participants: những người tham gia (để có tên + avatar)
+ * - lastMessage: tin nhắn cuối, cùng danh sách người đã đọc nó
+ */
+const WITH_PARTICIPANTS_AND_LAST_MESSAGE = {
+  participants: true,
+  lastMessage: { reads: true },
+} as const;
 
+/**
+ * Lưu ý về isUUID: id đến từ WebSocket không được ValidationPipe kiểm tra.
+ * Nếu id là undefined, TypeORM sẽ bỏ qua điều kiện `where` và trả về dòng đầu
+ * tiên của bảng, nên ta kiểm tra id trước khi truy vấn.
+ */
 @Injectable()
 export class ConversationsService {
   constructor(
-    @InjectModel(Conversation.name)
-    private readonly conversationModel: Model<ConversationDocument>,
-    // Cần model Message để đếm số tin nhắn chưa đọc của từng cuộc trò chuyện.
-    @InjectModel(Message.name)
-    private readonly messageModel: Model<MessageDocument>,
+    @InjectRepository(Conversation)
+    private readonly conversationRepository: Repository<Conversation>,
+    // Cần repository Message để đếm số tin nhắn chưa đọc.
+    @InjectRepository(Message)
+    private readonly messageRepository: Repository<Message>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
   ) {}
 
   /**
@@ -39,13 +52,21 @@ export class ConversationsService {
       return existing;
     }
 
-    const conversation = new this.conversationModel({
-      participants: [userId, participantId],
+    // Cả 2 người phải có thật trong bảng users (bảng conversation_participants
+    // có khoá ngoại trỏ tới users).
+    const users = await this.userRepository.find({
+      where: { id: In([userId, participantId]) },
     });
-    await conversation.save();
+    if (users.length !== 2) {
+      throw new NotFoundException('Không tìm thấy người dùng');
+    }
 
-    // populate để client nhận luôn tên + avatar của 2 người tham gia.
-    return conversation.populate('participants', USER_FIELDS);
+    const conversation = await this.conversationRepository.save(
+      this.conversationRepository.create({ participants: users }),
+    );
+
+    // Nạp lại để client nhận luôn tên + avatar của 2 người tham gia.
+    return this.findOne(conversation.id);
   }
 
   /**
@@ -53,52 +74,54 @@ export class ConversationsService {
    * Sắp xếp theo tin nhắn mới nhất giống các app chat thông thường.
    */
   async findAllByUserId(userId: string) {
-    if (!Types.ObjectId.isValid(userId)) {
+    const conversations = await this.findConversationsOfUser(userId);
+    if (conversations.length === 0) {
       return [];
     }
 
-    // .lean() trả về object JavaScript thuần (nhẹ hơn document của Mongoose)
-    // nhờ vậy bên dưới có thể thoải mái thêm field unreadCount.
-    const conversations = await this.conversationModel
-      .find({ participants: userId })
-      .populate('participants', USER_FIELDS)
-      .populate('lastMessage')
-      .sort({ lastMessageAt: -1 })
-      .lean()
-      .exec();
+    // Lấy các tin do NGƯỜI KHÁC gửi trong những cuộc trò chuyện này,
+    // kèm danh sách người đã đọc.
+    const messagesFromOthers = await this.messageRepository.find({
+      where: {
+        conversationId: In(conversations.map((c) => c.id)),
+        senderId: Not(userId),
+      },
+      relations: { reads: true },
+    });
 
-    const unreadCountByConversation = await this.countUnreadMessages(
-      userId,
-      conversations.map((conversation) => conversation._id),
-    );
+    // Tin chưa đọc = tin của người khác mà mình chưa có trong danh sách đã đọc.
+    for (const conversation of conversations) {
+      conversation.unreadCount = messagesFromOthers.filter(
+        (message) =>
+          message.conversationId === conversation.id &&
+          !message.isReadBy(userId),
+      ).length;
+    }
 
-    return conversations.map((conversation) => ({
-      ...conversation,
-      unreadCount:
-        unreadCountByConversation.get(conversation._id.toString()) ?? 0,
-    }));
+    return conversations;
   }
 
-  /** Tìm cuộc trò chuyện chứa đúng 2 người này ($all: chứa tất cả id trong mảng). */
-  findBetweenUsers(userId: string, participantId: string) {
-    return this.conversationModel
-      .findOne({ participants: { $all: [userId, participantId] } })
-      .populate('participants', USER_FIELDS)
-      .populate('lastMessage')
-      .exec();
+  /** Tìm cuộc trò chuyện chứa đúng 2 người này, không có thì trả về null. */
+  async findBetweenUsers(userId: string, participantId: string) {
+    const conversations = await this.findConversationsOfUser(userId);
+
+    return (
+      conversations.find((conversation) =>
+        conversation.participants.some((p) => p.id === participantId),
+      ) ?? null
+    );
   }
 
   /** Tìm theo id, trả về null nếu không có (dùng cho luồng nội bộ như ChatGateway). */
   async findById(conversationId: string) {
-    if (!Types.ObjectId.isValid(conversationId)) {
+    if (!isUUID(conversationId)) {
       return null;
     }
 
-    return this.conversationModel
-      .findById(conversationId)
-      .populate('participants', USER_FIELDS)
-      .populate('lastMessage')
-      .exec();
+    return this.conversationRepository.findOne({
+      where: { id: conversationId },
+      relations: WITH_PARTICIPANTS_AND_LAST_MESSAGE,
+    });
   }
 
   /** Giống findById nhưng ném lỗi 404 nếu không tìm thấy -> dùng cho REST API. */
@@ -113,21 +136,18 @@ export class ConversationsService {
 
   /** Gọi mỗi khi có tin nhắn mới để danh sách chat luôn hiển thị đúng thứ tự. */
   updateLastMessage(conversationId: string, messageId: string) {
-    return this.conversationModel
-      .findByIdAndUpdate(
-        conversationId,
-        { lastMessage: messageId, lastMessageAt: new Date() },
-        { new: true },
-      )
-      .exec();
+    return this.conversationRepository.update(conversationId, {
+      lastMessageId: messageId,
+      lastMessageAt: new Date(),
+    });
   }
 
   async remove(conversationId: string) {
-    const conversation = await this.conversationModel
-      .findByIdAndDelete(conversationId)
-      .exec();
+    const result = isUUID(conversationId)
+      ? await this.conversationRepository.delete(conversationId)
+      : null;
 
-    if (!conversation) {
+    if (!result?.affected) {
       throw new NotFoundException('Không tìm thấy cuộc trò chuyện');
     }
 
@@ -135,33 +155,30 @@ export class ConversationsService {
   }
 
   /**
-   * Đếm tin nhắn chưa đọc cho nhiều cuộc trò chuyện chỉ bằng MỘT câu truy vấn.
-   * Trả về Map<conversationId, số tin chưa đọc>.
+   * Các cuộc trò chuyện mà user này tham gia, mới nhất lên đầu.
    *
-   * Tin được coi là chưa đọc khi: không phải do mình gửi VÀ id của mình
-   * chưa nằm trong mảng readBy.
+   * Làm 2 bước vì nếu vừa lọc vừa nạp `participants` trong một truy vấn thì
+   * chỉ còn lại chính user đó, mất người kia:
+   *   1. Tìm id các cuộc trò chuyện có user tham gia.
+   *   2. Nạp đầy đủ các cuộc trò chuyện đó (cả 2 người tham gia).
    */
-  private async countUnreadMessages(
-    userId: string,
-    conversationIds: Types.ObjectId[],
-  ) {
-    const currentUserId = new Types.ObjectId(userId);
+  private async findConversationsOfUser(userId: string) {
+    if (!isUUID(userId)) {
+      return [];
+    }
 
-    const results = await this.messageModel
-      .aggregate<{ _id: Types.ObjectId; count: number }>([
-        {
-          $match: {
-            conversationId: { $in: conversationIds },
-            senderId: { $ne: currentUserId },
-            readBy: { $nin: [currentUserId] },
-          },
-        },
-        { $group: { _id: '$conversationId', count: { $sum: 1 } } },
-      ])
-      .exec();
+    const mine = await this.conversationRepository.find({
+      where: { participants: { id: userId } },
+      select: { id: true },
+    });
+    if (mine.length === 0) {
+      return [];
+    }
 
-    return new Map(
-      results.map((item) => [item._id.toString(), item.count] as const),
-    );
+    return this.conversationRepository.find({
+      where: { id: In(mine.map((conversation) => conversation.id)) },
+      relations: WITH_PARTICIPANTS_AND_LAST_MESSAGE,
+      order: { lastMessageAt: 'DESC', createdAt: 'DESC' },
+    });
   }
 }

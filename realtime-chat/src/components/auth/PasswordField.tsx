@@ -1,8 +1,7 @@
 "use client";
 
-import { Eye, EyeOff, Lock } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
 
 import { TextField } from "./TextField";
 
@@ -13,7 +12,8 @@ interface PasswordFieldProps {
   onChange: (value: string) => void;
   disabled?: boolean;
   minLength?: number;
-  labelAction?: ReactNode;
+  /** "current-password" khi đăng nhập, "new-password" khi tạo mật khẩu. */
+  autoComplete: "current-password" | "new-password";
 }
 
 /** Ô nhập mật khẩu, kèm nút con mắt để xem mật khẩu vừa gõ. */
@@ -24,18 +24,17 @@ export function PasswordField({
   onChange,
   disabled,
   minLength,
-  labelAction,
+  autoComplete,
 }: PasswordFieldProps) {
   const [isVisible, setIsVisible] = useState(false);
+  const Icon = isVisible ? EyeOff : Eye;
 
   return (
     <TextField
       id={id}
       label={label}
-      icon={Lock}
-      labelAction={labelAction}
       type={isVisible ? "text" : "password"}
-      placeholder="••••••••"
+      autoComplete={autoComplete}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled}
@@ -45,15 +44,11 @@ export function PasswordField({
         <button
           type="button"
           onClick={() => setIsVisible((previous) => !previous)}
-          title={isVisible ? "Hide password" : "Show password"}
-          className="absolute right-3 top-1/2 -translate-y-1/2 transition-colors cursor-pointer"
-          style={{ color: "var(--nx-text-ghost)" }}
+          aria-label={isVisible ? "Hide password" : "Show password"}
+          aria-pressed={isVisible}
+          className="absolute right-1 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-input text-muted transition-colors duration-[var(--dur-micro)] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
         >
-          {isVisible ? (
-            <EyeOff className="w-5 h-5" />
-          ) : (
-            <Eye className="w-5 h-5" />
-          )}
+          <Icon aria-hidden="true" className="size-4" />
         </button>
       }
     />

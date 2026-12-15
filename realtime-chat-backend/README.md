@@ -14,27 +14,31 @@ npm install
 npm run start:dev     # có hot reload
 ```
 
-Tạo file `.env` ở thư mục gốc của backend:
+Cần MySQL 8.0 trở lên. Tạo sẵn một database rỗng (bảng sẽ được tự tạo khi chạy lần đầu):
+
+```sql
+CREATE DATABASE realtime_chat CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Sao chép `.env.example` thành `.env` ở thư mục gốc của backend rồi điền thông tin kết nối:
 
 ```env
-MONGODB_URL=mongodb://localhost:27017/realtime-chat
 PORT=5000
 JWT_ACCESS_KEY=doi-thanh-chuoi-bi-mat-cua-ban
 FRONTEND_URL=http://localhost:3000
+
+DB_HOST=localhost
+DB_PORT=3306
+DB_USERNAME=root
+DB_PASSWORD=mat-khau-mysql-cua-ban
+DB_NAME=realtime_chat
 ```
 
 Kiểm tra server đã sống chưa: mở `http://localhost:5000/api/health`.
 
-> **Nếu database đã có dữ liệu từ trước**, hãy chạy một lần:
->
-> ```bash
-> npm run migrate:object-ids
-> ```
->
-> Schema cũ khai báo khoá ngoại bằng `Types.ObjectId`, bị @nestjs/mongoose hiểu thành
-> kiểu `Mixed` nên `conversationId` / `senderId` / `lastMessage` bị lưu dưới dạng
-> chuỗi (khiến `unreadCount` luôn bằng 0). Schema đã được sửa, script trên đổi nốt
-> dữ liệu cũ sang ObjectId. Nhớ backup database trước khi chạy.
+> Bảng được tự tạo theo các file `entities/*.ts` (`synchronize`). Cách này tiện khi đang
+> phát triển nhưng có thể làm mất dữ liệu khi sửa entity, nên mặc định bị tắt khi
+> `NODE_ENV=production`. Khi chạy thật hãy dùng migration của TypeORM.
 
 ## 2. Cấu trúc thư mục
 
@@ -45,7 +49,7 @@ Mỗi thư mục trong `src/` là một **module** của NestJS. Một module th
 | `*.module.ts` | Khai báo module có gì, import gì, export gì cho module khác dùng |
 | `*.controller.ts` | Nhận request HTTP, không chứa logic, chỉ gọi xuống service |
 | `*.service.ts` | Logic nghiệp vụ + truy vấn database |
-| `schemas/*.ts` | Mô tả cấu trúc collection trong MongoDB (Mongoose) |
+| `entities/*.ts` | Mô tả cấu trúc bảng trong MySQL (TypeORM) |
 | `dto/*.ts` | Mô tả + kiểm tra dữ liệu client gửi lên |
 
 ```
@@ -70,7 +74,7 @@ src/
 Luồng của một request HTTP:
 
 ```
-Client -> Guard (nếu có) -> ValidationPipe (kiểm tra DTO) -> Controller -> Service -> MongoDB
+Client -> Guard (nếu có) -> ValidationPipe (kiểm tra DTO) -> Controller -> Service -> MySQL
 ```
 
 ## 3. REST API
@@ -131,7 +135,7 @@ npm run build        # build ra thư mục dist/
 npm run start:prod   # chạy bản đã build
 npm run lint         # kiểm tra + tự sửa lỗi code style
 npm test             # chạy unit test
-npm run test:e2e     # chạy test e2e (cần MongoDB)
+npm run test:e2e     # chạy test e2e (cần MySQL)
 ```
 
 ## 6. Điểm cần làm thêm nếu đưa lên production
@@ -141,4 +145,4 @@ npm run test:e2e     # chạy test e2e (cần MongoDB)
 - Các route `GET /users`, `/conversations`, `/messages/...` chưa yêu cầu đăng nhập.
 - `PresenceService` lưu trong RAM nên chỉ đúng khi chạy 1 server; chạy nhiều server
   thì cần chuyển sang Redis.
-- Ảnh đang lưu base64 ngay trong MongoDB; nên đổi sang lưu file/CDN.
+- Ảnh đang lưu base64 ngay trong MySQL (cột LONGTEXT); nên đổi sang lưu file/CDN.
