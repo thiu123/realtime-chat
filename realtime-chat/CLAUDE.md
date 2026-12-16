@@ -28,19 +28,25 @@ Alias import: `@/*` trỏ tới `src/*`.
 - `app/` — route (`/`, `/login`, `/signup`), `layout.tsx`, `globals.css`, `tokens.css`, `base.css`
 - `components/chat/` — toàn bộ giao diện chat (sidebar, danh sách tin, ô nhập, modal...)
 - `components/auth/` — các mảnh dùng chung cho trang đăng nhập và đăng ký
-- `components/ui/` — nút, input, dialog... theo kiểu shadcn
+- `components/ui/` — nút, input, dialog, `form-error`... theo kiểu shadcn; dùng được ở mọi nơi. Thiếu component nào thì thêm bằng `npx shadcn add <tên>`
 - `hooks/` — logic gắn với giao diện (`useChatSocket`, `useChatData`, `useChatActions`, `useRequireAuth`...)
 - `services/` — gọi API (`auth.service`, `chat.service`) và socket (`socket.service`)
 - `stores/` — zustand: `auth.store` (user + token), `chat.store`
-- `lib/` — `axios.ts`, `chat-mappers.ts` (đổi dữ liệu API sang kiểu của UI), `emojis.ts`, `errors.ts`, `utils.ts`
-- `types/` — `api.ts` (hình dạng dữ liệu backend), `chat.ts`
+- `lib/` — `axios.ts`, `chat-mappers.ts` (đổi dữ liệu API sang kiểu của UI), `format-message.tsx`, `files.ts`, `emojis.ts`, `errors.ts`, `utils.ts`
+- `types/` — `api.ts` (hình dạng dữ liệu backend), `chat.ts` (kiểu của UI)
+
+Quy ước:
+- Tên file component trùng tên component nó export (`ChatAvatar.tsx` export `ChatAvatar`); riêng `components/ui/` viết thường kiểu shadcn.
+- Chiều phụ thuộc: `app` → `components` → `hooks` → `services` / `stores` → `lib` → `types`. `components/chat` và `components/auth` không import lẫn nhau; thứ dùng chung đặt ở `components/ui` hoặc `lib`.
+- Kiểu dữ liệu dùng ở nhiều nơi đặt trong `types/`, không khai báo trong store hay service.
 
 ## Hợp đồng với backend (đừng phá)
 
-- Dữ liệu API dùng **`_id`** (không phải `id`), `senderId` có thể là object user hoặc chuỗi id, `readBy` là mảng id. Việc đổi sang kiểu của UI nằm trong `lib/chat-mappers.ts`.
+- Dữ liệu API là entity nguyên dạng của backend: id ở `id`, cột trống là `null`, `senderId` là chuỗi id, người đã đọc nằm ở `reads: [{ userId }]`. Việc đổi sang kiểu của UI (`readBy`, bỏ `null`...) nằm trong `lib/chat-mappers.ts`.
 - Token lưu trong localStorage khoá `auth-store` (zustand persist). `lib/axios.ts` đọc từ đó để gắn header `Authorization`, và gặp 401 thì chuyển về `/login`.
 - Tên sự kiện socket nằm trong `SOCKET_EVENTS` (`services/socket.service.ts`) và phải khớp `@SubscribeMessage` / `emit` ở `chat.gateway.ts` bên backend. Đổi một bên thì đổi cả bên kia.
-- Backend đã chuyển sang MySQL, id giờ là UUID. Frontend không phải sửa gì vì định dạng JSON giữ nguyên.
+- Server tự gửi `presence:list` mỗi lần socket kết nối (kể cả nối lại), client không cần hỏi.
+- Backend dùng MySQL, id là UUID dạng chuỗi.
 
 ## Thiết kế (theme Coral, từ Hallmark)
 

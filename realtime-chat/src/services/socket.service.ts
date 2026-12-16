@@ -10,13 +10,13 @@ const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL;
  */
 export const SOCKET_EVENTS = {
   // Client -> Server
-  presenceOnline: "presence:online",
   joinConversation: "joinConversation",
   sendMessage: "sendMessage",
   updateMessage: "updateMessage",
   deleteMessage: "deleteMessage",
   typing: "typing",
   markAsRead: "markAsRead",
+  updateStatus: "updateStatus",
 
   // Server -> Client
   presenceUpdate: "presence:update",
@@ -26,43 +26,19 @@ export const SOCKET_EVENTS = {
   messageDeleted: "messageDeleted",
   userTyping: "userTyping",
   messagesRead: "messagesRead",
+  userStatusUpdate: "userStatusUpdate",
 } as const;
-
-/** Dữ liệu server gửi xuống, khai báo sẵn để chỗ nghe sự kiện có gợi ý kiểu. */
-export interface PresenceUpdatePayload {
-  userId: string;
-  online: boolean;
-}
-
-export interface PresenceListPayload {
-  onlineUserIds: string[];
-}
-
-export interface UserTypingPayload {
-  conversationId: string;
-  userId: string;
-  isTyping: boolean;
-}
-
-export interface MessagesReadPayload {
-  conversationId: string;
-  userId: string;
-  messageIds: string[];
-}
-
-export interface MessageDeletedPayload {
-  messageId: string;
-}
 
 /** Bảng tra: tên sự kiện server gửi xuống -> kiểu dữ liệu kèm theo. */
 interface ServerEventPayloads {
-  "presence:update": PresenceUpdatePayload;
-  "presence:list": PresenceListPayload;
+  "presence:update": { userId: string; online: boolean };
+  "presence:list": { onlineUserIds: string[] };
   newMessage: ApiMessage;
   messageUpdated: ApiMessage;
-  messageDeleted: MessageDeletedPayload;
-  userTyping: UserTypingPayload;
-  messagesRead: MessagesReadPayload;
+  messageDeleted: { messageId: string };
+  userTyping: { conversationId: string; userId: string; isTyping: boolean };
+  messagesRead: { conversationId: string; userId: string; messageIds: string[] };
+  userStatusUpdate: { userId: string; statusEmoji: string; statusText: string };
 }
 
 type ServerEventName = keyof ServerEventPayloads & string;
@@ -114,18 +90,6 @@ class ChatSocket {
   }
 
   /**
-   * Lắng nghe lúc socket kết nối (hoặc kết nối lại sau khi rớt mạng).
-   * "connect" là sự kiện có sẵn của socket.io nên tách ra một hàm riêng.
-   */
-  onConnect(handler: () => void) {
-    this.socket?.on("connect", handler);
-
-    return () => {
-      this.socket?.off("connect", handler);
-    };
-  }
-
-  /**
    * Lắng nghe lúc không kết nối được.
    *
    * `willRetry` phân biệt hai tình huống rất khác nhau:
@@ -145,11 +109,6 @@ class ChatSocket {
   }
 
   // --- Các việc client gửi lên server -----------------------------------
-
-  /** Xin lại danh sách người đang online (server tự biết mình là ai). */
-  announceOnline() {
-    this.emit(SOCKET_EVENTS.presenceOnline);
-  }
 
   /** Vào "phòng" của một cuộc trò chuyện để nhận sự kiện của riêng phòng đó. */
   joinConversation(conversationId: string) {
@@ -179,6 +138,41 @@ class ChatSocket {
 
   markAsRead(payload: { conversationId: string }) {
     this.emit(SOCKET_EVENTS.markAsRead, payload);
+  }
+
+  /**
+   * Đổi trạng thái cá nhân. Gửi chuỗi rỗng cho cả hai để xoá trạng thái.
+   *
+   * Khác các hàm bên trên (gửi xong là thôi), hàm này CHỜ server trả lời để
+   * hộp thoại biết lưu thành công hay thất bại.
+   */
+  updateStatus(payload: { statusEmoji: string; statusText: string }) {
+    return new Promise<void>((resolve, reject) => {
+      if (!this.socket) {
+        reject(new Error("Not connected to the server"));
+        return;
+      }
+
+      // timeout(5000): quá 5 giây không thấy server trả lời thì coi như thất bại.
+      this.socket
+        .timeout(5000)
+        .emit(
+          SOCKET_EVENTS.updateStatus,
+          payload,
+          (
+            error: Error | null,
+            response?: { status: string; message?: string },
+          ) => {
+            if (error) {
+              reject(new Error("The server did not respond"));
+            } else if (response?.status !== "updated") {
+              reject(new Error(response?.message ?? "Could not save the status"));
+            } else {
+              resolve();
+            }
+          },
+        );
+    });
   }
 
   private emit(event: string, payload?: unknown) {

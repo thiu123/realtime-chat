@@ -1,4 +1,4 @@
-import { ChatAvatar } from "./Avatar";
+import { ChatAvatar } from "./ChatAvatar";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "@/types/chat";
 
@@ -18,7 +18,7 @@ export function ConversationItem({
   onClick,
 }: ConversationItemProps) {
   const { user, unreadCount } = conversation;
-  const hasUnread = (unreadCount ?? 0) > 0;
+  const hasUnread = unreadCount > 0;
 
   return (
     <button
@@ -43,6 +43,17 @@ export function ConversationItem({
       />
 
       <span className="min-w-0 flex-1 truncate">{user.name}</span>
+
+      {user.statusEmoji && (
+        <span
+          role="img"
+          aria-label={user.statusText || "Status"}
+          title={user.statusText}
+          className="shrink-0 text-sm leading-none"
+        >
+          {user.statusEmoji}
+        </span>
+      )}
 
       {hasUnread && (
         <span

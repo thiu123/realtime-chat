@@ -3,7 +3,7 @@ interface FormErrorProps {
   message?: string;
 }
 
-/** Khung báo lỗi hiện phía trên form. */
+/** Khung báo lỗi của form (đăng nhập, đăng ký, đặt trạng thái...). */
 export function FormError({ message }: FormErrorProps) {
   if (!message) return null;
 

@@ -22,7 +22,7 @@ import { User } from '../../users/entities/user.entity';
 @Entity('conversations')
 export class Conversation {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   /**
    * Quan hệ nhiều-nhiều với users: một cuộc trò chuyện có nhiều người, một người
@@ -34,7 +34,7 @@ export class Conversation {
     joinColumn: { name: 'conversation_id', referencedColumnName: 'id' },
     inverseJoinColumn: { name: 'user_id', referencedColumnName: 'id' },
   })
-  participants: Relation<User[]>;
+  participants!: Relation<User[]>;
 
   @Column({
     name: 'last_message_id',
@@ -42,7 +42,7 @@ export class Conversation {
     length: 36,
     nullable: true,
   })
-  lastMessageId: string | null;
+  lastMessageId!: string | null;
 
   /**
    * Cố ý không tạo khoá ngoại ở cột này: messages đã trỏ ngược về conversations
@@ -62,7 +62,7 @@ export class Conversation {
     precision: 3,
     nullable: true,
   })
-  lastMessageAt: Date | null;
+  lastMessageAt!: Date | null;
 
   @CreateDateColumn({
     name: 'created_at',
@@ -70,7 +70,7 @@ export class Conversation {
     precision: 3,
     default: () => 'CURRENT_TIMESTAMP(3)',
   })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({
     name: 'updated_at',
@@ -79,20 +79,8 @@ export class Conversation {
     default: () => 'CURRENT_TIMESTAMP(3)',
     onUpdate: 'CURRENT_TIMESTAMP(3)',
   })
-  updatedAt: Date;
+  updatedAt!: Date;
 
   /** Không phải cột trong DB: ConversationsService tính rồi gắn vào trước khi trả về. */
   unreadCount?: number;
-
-  toJSON() {
-    return {
-      _id: this.id,
-      participants: this.participants,
-      lastMessage: this.lastMessage ?? undefined,
-      lastMessageAt: this.lastMessageAt ?? undefined,
-      unreadCount: this.unreadCount,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt,
-    };
-  }
 }

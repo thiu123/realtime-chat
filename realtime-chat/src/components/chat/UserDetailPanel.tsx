@@ -3,9 +3,10 @@
 import { ImageIcon, X } from "lucide-react";
 import { useState } from "react";
 
-import { ChatAvatar } from "./Avatar";
+import { ChatAvatar } from "./ChatAvatar";
 import { ImageLightbox } from "./ImageLightbox";
 import { Button } from "@/components/ui/button";
+import { formatStatus } from "@/lib/utils";
 import { useChatStore } from "@/stores/chat.store";
 import type { User } from "@/types/chat";
 
@@ -68,6 +69,8 @@ function SharedPhotos({ userName }: { userName: string }) {
 
 /** Cột phải: thông tin của người đang chat cùng và ảnh đã chia sẻ. */
 export function UserDetailPanel({ user, onClose }: UserDetailPanelProps) {
+  const status = formatStatus(user);
+
   return (
     <div className="flex h-full flex-col bg-paper">
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-rule pr-3 pl-5">
@@ -98,6 +101,7 @@ export function UserDetailPanel({ user, onClose }: UserDetailPanelProps) {
           <p className="mt-1 text-sm text-muted">
             {user.online ? "Online" : "Offline"}
           </p>
+          {status && <p className="mt-2 text-sm text-ink">{status}</p>}
         </div>
 
         <SharedPhotos userName={user.name} />

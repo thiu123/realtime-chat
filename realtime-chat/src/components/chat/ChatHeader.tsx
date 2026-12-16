@@ -1,7 +1,8 @@
 import { Info, Phone, Video } from "lucide-react";
 
-import { ChatAvatar } from "./Avatar";
+import { ChatAvatar } from "./ChatAvatar";
 import { Button } from "@/components/ui/button";
+import { formatStatus } from "@/lib/utils";
 import type { User } from "@/types/chat";
 
 interface ChatHeaderProps {
@@ -36,8 +37,8 @@ export function ChatHeader({
 
         <div className="min-w-0">
           <h1 className="truncate text-lg leading-tight">{user.name}</h1>
-          <p className="text-xs text-muted">
-            {user.online ? "Online" : "Offline"}
+          <p className="truncate text-xs text-muted">
+            {formatStatus(user) || (user.online ? "Online" : "Offline")}
           </p>
         </div>
       </div>

@@ -1,13 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
-import {
-  JWT_FALLBACK_SECRET,
-  JWT_SECRET_ENV_KEY,
-} from '../auth/auth.constants';
 import { AuthService } from '../auth/auth.service';
-import { JwtPayload } from '../auth/jwt-payload.interface';
+import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import type { ChatSocket } from './chat.types';
 
 /**
@@ -23,15 +18,13 @@ import type { ChatSocket } from './chat.types';
 @Injectable()
 export class WsAuthService {
   private readonly logger = new Logger(WsAuthService.name);
-  private readonly secret: string;
 
   constructor(
-    config: ConfigService,
+    // JwtService này do AuthModule export, đã cấu hình sẵn đúng khoá bí mật
+    // dùng để ký token, nên không cần truyền lại `secret` khi verify.
     private readonly jwtService: JwtService,
     private readonly authService: AuthService,
-  ) {
-    this.secret = config.get<string>(JWT_SECRET_ENV_KEY) ?? JWT_FALLBACK_SECRET;
-  }
+  ) {}
 
   /**
    * Trả về userId lấy từ token, hoặc null nếu thiếu token / token sai / hết hạn /
@@ -45,17 +38,12 @@ export class WsAuthService {
 
     try {
       // verifyAsync kiểm tra cả chữ ký lẫn hạn dùng (exp) của token.
-      const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
-        secret: this.secret,
-      });
+      const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
 
       // Token đúng chữ ký nhưng user có thể đã bị xoá -> phải kiểm tra lại.
       const user = await this.authService.validateUser(payload.sub);
-      if (!user) {
-        return null;
-      }
 
-      return user.id;
+      return user?.id ?? null;
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'token không hợp lệ';
@@ -72,28 +60,21 @@ export class WsAuthService {
    * 3. Query string `?token=` - phương án cuối, dễ bị ghi vào log của proxy.
    */
   private extractToken(client: ChatSocket): string | null {
-    const handshake = client.handshake;
+    const { auth, headers, query } = client.handshake;
+    const candidates: unknown[] = [
+      auth?.token,
+      headers?.authorization,
+      query?.token,
+    ];
 
-    const fromAuth: unknown = handshake.auth?.token;
-    if (typeof fromAuth === 'string' && fromAuth.length > 0) {
-      return this.stripBearer(fromAuth);
+    const token = candidates.find(
+      (value): value is string => typeof value === 'string' && value.length > 0,
+    );
+    if (!token) {
+      return null;
     }
 
-    const fromHeader = handshake.headers?.authorization;
-    if (typeof fromHeader === 'string' && fromHeader.length > 0) {
-      return this.stripBearer(fromHeader);
-    }
-
-    const fromQuery: unknown = handshake.query?.token;
-    if (typeof fromQuery === 'string' && fromQuery.length > 0) {
-      return this.stripBearer(fromQuery);
-    }
-
-    return null;
-  }
-
-  /** Chấp nhận cả "Bearer abc" lẫn "abc" cho tiện phía client. */
-  private stripBearer(value: string): string {
-    return value.startsWith('Bearer ') ? value.slice(7).trim() : value.trim();
+    // Chấp nhận cả "Bearer abc" lẫn "abc" cho tiện phía client.
+    return token.startsWith('Bearer ') ? token.slice(7).trim() : token.trim();
   }
 }

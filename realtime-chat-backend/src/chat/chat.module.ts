@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ConversationsModule } from '../conversations/conversations.module';
 import { MessagesModule } from '../messages/messages.module';
+import { UsersModule } from '../users/users.module';
 import { ChatGateway } from './chat.gateway';
 import { PresenceService } from './presence.service';
 import { WsAuthService } from './ws-auth.service';
@@ -17,7 +18,7 @@ import { WsAuthService } from './ws-auth.service';
  * và AuthService (kiểm tra user trong token còn tồn tại).
  */
 @Module({
-  imports: [MessagesModule, ConversationsModule, AuthModule],
+  imports: [MessagesModule, ConversationsModule, UsersModule, AuthModule],
   providers: [ChatGateway, PresenceService, WsAuthService],
 })
 export class ChatModule {}

@@ -2,21 +2,12 @@
 
 import { useState } from "react";
 
+import { readFileAsBase64 } from "@/lib/files";
 import { updateUserAvatar } from "@/services/chat.service";
 import { useAuthStore } from "@/stores/auth.store";
 
-/** Ảnh đại diện lưu base64 thẳng trong MongoDB nên phải giới hạn dung lượng. */
+/** Ảnh đại diện lưu base64 thẳng trong database nên phải giới hạn dung lượng. */
 const MAX_AVATAR_SIZE = 500 * 1024; // 500KB
-
-/** Đọc file ảnh thành chuỗi base64 dạng "data:image/png;base64,...". */
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error("Không đọc được file ảnh"));
-    reader.readAsDataURL(file);
-  });
-}
 
 /**
  * Xử lý việc đổi ảnh đại diện: kiểm tra dung lượng, đọc file, gọi API,

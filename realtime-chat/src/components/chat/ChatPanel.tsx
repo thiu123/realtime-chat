@@ -8,23 +8,15 @@ import { EmptyState } from "./EmptyState";
 import { MessageInput } from "./MessageInput";
 import { MessageList } from "./MessageList";
 import { Button } from "@/components/ui/button";
+import { useChatActions } from "@/hooks/useChatActions";
 import { useStartChat } from "@/hooks/useStartChat";
 import { useChatStore } from "@/stores/chat.store";
-import type { MessageType } from "@/types/api";
 
 interface ChatPanelProps {
   /** Tên người đang gõ, undefined nghĩa là không ai đang gõ. */
   typingUser?: string;
   detailsOpen: boolean;
   onToggleDetails: () => void;
-  onSendMessage: (
-    content: string,
-    type?: MessageType,
-    imageUrl?: string,
-  ) => void;
-  onTypingChange: (isTyping: boolean) => void;
-  onEditMessage: (messageId: string, content: string) => void;
-  onDeleteMessage: (messageId: string) => void;
 }
 
 /** Cột giữa: tiêu đề + danh sách tin nhắn + khung soạn tin. */
@@ -32,15 +24,13 @@ export function ChatPanel({
   typingUser,
   detailsOpen,
   onToggleDetails,
-  onSendMessage,
-  onTypingChange,
-  onEditMessage,
-  onDeleteMessage,
 }: ChatPanelProps) {
   const activeConversation = useChatStore((state) =>
     state.activeConversation(),
   );
   const startChat = useStartChat();
+  const { sendMessage, editMessage, deleteMessage, setTyping } =
+    useChatActions();
 
   if (!activeConversation) {
     return (
@@ -68,13 +58,13 @@ export function ChatPanel({
         onToggleDetails={onToggleDetails}
       />
 
-      <MessageList onEdit={onEditMessage} onDelete={onDeleteMessage} />
+      <MessageList onEdit={editMessage} onDelete={deleteMessage} />
 
       <MessageInput
         recipientName={activeConversation.user.name}
         typingUser={typingUser}
-        onSend={onSendMessage}
-        onTypingChange={onTypingChange}
+        onSend={sendMessage}
+        onTypingChange={setTyping}
       />
     </div>
   );

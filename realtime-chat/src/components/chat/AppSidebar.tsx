@@ -24,7 +24,7 @@ function filterConversations(
       conversation.user.name.toLowerCase().includes(normalized) ||
       conversation.lastMessage.toLowerCase().includes(normalized);
 
-    return matchesKeyword && (!unreadOnly || (conversation.unreadCount ?? 0) > 0);
+    return matchesKeyword && (!unreadOnly || conversation.unreadCount > 0);
   });
 }
 
@@ -89,7 +89,7 @@ export function AppSidebar({ onConversationOpen }: AppSidebarProps) {
   );
 
   const unreadCount = conversations.filter(
-    (conversation) => (conversation.unreadCount ?? 0) > 0,
+    (conversation) => conversation.unreadCount > 0,
   ).length;
 
   const openConversation = (conversationId: string) => {

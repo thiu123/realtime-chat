@@ -1,9 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { isUUID } from 'class-validator';
 import { Repository } from 'typeorm';
 
 import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateStatusDto } from './dto/update-status.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User } from './entities/user.entity';
 
@@ -13,9 +18,15 @@ const PUBLIC_FIELDS = {
   name: true,
   email: true,
   avatar: true,
+  statusEmoji: true,
+  statusText: true,
   createdAt: true,
   updatedAt: true,
 } as const;
+
+/** Giới hạn độ dài khớp với độ dài cột trong bảng users. */
+const MAX_STATUS_EMOJI_LENGTH = 16;
+const MAX_STATUS_TEXT_LENGTH = 100;
 
 /**
  * Service = nơi chứa logic nghiệp vụ và thao tác với database.
@@ -75,10 +86,14 @@ export class UsersService {
 
   /**
    * Tìm user theo email. Kết quả CÓ kèm password vì AuthService cần nó để
-   * so sánh mật khẩu khi đăng nhập.
+   * so sánh mật khẩu khi đăng nhập. Cột password mặc định bị ẩn (`select: false`
+   * ở entity) nên phải chọn rõ ở đây. Đừng trả kết quả này thẳng cho client.
    */
   findByEmail(email: string) {
-    return this.userRepository.findOne({ where: { email: email.trim() } });
+    return this.userRepository.findOne({
+      where: { email: email.trim() },
+      select: { ...PUBLIC_FIELDS, password: true },
+    });
   }
 
   /** Cập nhật thông tin user, trả về bản ghi sau khi sửa. */
@@ -95,6 +110,34 @@ export class UsersService {
     if (Object.keys(changes).length > 0 && isUUID(id)) {
       await this.userRepository.update(id, changes);
     }
+
+    return this.findOne(id);
+  }
+
+  /**
+   * Đổi trạng thái cá nhân. Gửi chuỗi rỗng (hoặc không gửi) để xoá trạng thái.
+   *
+   * Hàm này được gọi từ WebSocket, nơi dữ liệu KHÔNG đi qua ValidationPipe,
+   * nên tự kiểm tra kiểu và độ dài ở đây.
+   */
+  async updateStatus(id: string, input: UpdateStatusDto | undefined) {
+    const statusEmoji =
+      typeof input?.statusEmoji === 'string' ? input.statusEmoji.trim() : '';
+    const statusText =
+      typeof input?.statusText === 'string' ? input.statusText.trim() : '';
+
+    if (
+      statusEmoji.length > MAX_STATUS_EMOJI_LENGTH ||
+      statusText.length > MAX_STATUS_TEXT_LENGTH
+    ) {
+      throw new BadRequestException('Trạng thái quá dài');
+    }
+
+    // Chuỗi rỗng lưu thành null cho gọn.
+    await this.userRepository.update(id, {
+      statusEmoji: statusEmoji || null,
+      statusText: statusText || null,
+    });
 
     return this.findOne(id);
   }

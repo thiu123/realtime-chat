@@ -15,26 +15,39 @@ import {
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Column({ type: 'varchar', length: 100 })
-  name: string;
+  name!: string;
 
   /** unique: không có 2 tài khoản trùng email (MySQL cũng bỏ qua hoa/thường). */
   @Column({ type: 'varchar', length: 255, unique: true })
-  email: string;
+  email!: string;
 
-  /** Mật khẩu đã được hash bằng bcrypt, KHÔNG bao giờ lưu dạng thô. */
-  @Column({ type: 'varchar', length: 255 })
-  password: string;
+  /**
+   * Mật khẩu đã được hash bằng bcrypt, KHÔNG bao giờ lưu dạng thô.
+   *
+   * `select: false`: mọi câu truy vấn mặc định KHÔNG lấy cột này (kể cả khi user được
+   * nạp qua quan hệ như `participants`, `sender`), nên entity trả thẳng cho client
+   * cũng không lộ password. Chỉ đăng nhập mới lấy, xem `UsersService.findByEmail`.
+   */
+  @Column({ type: 'varchar', length: 255, select: false })
+  password!: string;
 
   /**
    * Ảnh đại diện, lưu dạng chuỗi base64 ("data:image/png;base64,...").
    * LONGTEXT vì ảnh có thể lớn hơn 64KB; cột TEXT của MySQL không có giá trị
-   * mặc định nên cho phép null rồi đổi thành '' ở toJSON.
+   * mặc định nên cho phép null (frontend tự đổi null thành '' khi hiển thị).
    */
   @Column({ type: 'longtext', nullable: true })
-  avatar: string | null;
+  avatar!: string | null;
+
+  /** Trạng thái cá nhân kiểu Slack: một emoji (🌴) kèm dòng chữ ("Đang nghỉ phép"). */
+  @Column({ name: 'status_emoji', type: 'varchar', length: 16, nullable: true })
+  statusEmoji!: string | null;
+
+  @Column({ name: 'status_text', type: 'varchar', length: 100, nullable: true })
+  statusText!: string | null;
 
   @CreateDateColumn({
     name: 'created_at',
@@ -42,7 +55,7 @@ export class User {
     precision: 3,
     default: () => 'CURRENT_TIMESTAMP(3)',
   })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({
     name: 'updated_at',
@@ -51,20 +64,5 @@ export class User {
     default: () => 'CURRENT_TIMESTAMP(3)',
     onUpdate: 'CURRENT_TIMESTAMP(3)',
   })
-  updatedAt: Date;
-
-  /**
-   * Hình dạng JSON trả về cho client (giữ `_id` như thời MongoDB để frontend
-   * không phải sửa). Nhờ đây mà password không bao giờ bị lộ ra ngoài API.
-   */
-  toJSON() {
-    return {
-      _id: this.id,
-      name: this.name,
-      email: this.email,
-      avatar: this.avatar ?? '',
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt,
-    };
-  }
+  updatedAt!: Date;
 }

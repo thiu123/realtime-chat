@@ -4,10 +4,11 @@ import { format } from "date-fns";
 import { Check, CheckCheck } from "lucide-react";
 import { useState } from "react";
 
-import { ChatAvatar } from "./Avatar";
+import { ChatAvatar } from "./ChatAvatar";
 import { ImageLightbox } from "./ImageLightbox";
 import { MessageActions } from "./MessageActions";
 import { MessageEditor } from "./MessageEditor";
+import { formatMessage } from "@/lib/format-message";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/types/chat";
 
@@ -15,9 +16,7 @@ interface MessageRowProps {
   message: Message;
   sender: { name: string; avatar?: string };
   isMine: boolean;
-  /** true khi tin này nối tiếp tin trước của cùng người gửi: bỏ avatar và tên, giờ hiện ở lề trái khi rê chuột. */
   compact: boolean;
-  /** Chỉ truyền cho tin cuối cùng của mình: "sent" hoặc "seen". */
   status?: "sent" | "seen";
   onEdit: (messageId: string, content: string) => void;
   onDelete: (messageId: string) => void;
@@ -113,14 +112,14 @@ export function MessageRow({
         ) : (
           <>
             {message.content && (
-              <p
+              <div
                 className={cn(
                   "max-w-none whitespace-pre-wrap break-words text-print",
                   emojiOnly ? "text-3xl leading-tight" : "text-md leading-normal",
                 )}
               >
-                {message.content}
-              </p>
+                {formatMessage(message.content)}
+              </div>
             )}
 
             {message.imageUrl && (

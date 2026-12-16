@@ -52,3 +52,12 @@ export const EMOJI_GROUPS = [
     ],
   },
 ];
+
+/** Trạng thái gợi ý ở hộp thoại "Set a status" (nội dung người dùng chọn, không phải icon giao diện). */
+export const STATUS_PRESETS = [
+  { emoji: "📅", text: "In a meeting" },
+  { emoji: "🚌", text: "Commuting" },
+  { emoji: "🤒", text: "Out sick" },
+  { emoji: "🌴", text: "On vacation" },
+  { emoji: "🏡", text: "Working remotely" },
+] as const;

@@ -31,16 +31,19 @@ Sao chép `.env.example` thành `.env`. Biến: `PORT`, `FRONTEND_URL`, `JWT_ACC
 ## Cấu trúc
 
 Mỗi tính năng là một thư mục gồm module, controller, service, `dto/`, `entities/`:
-- `auth/` — đăng ký, đăng nhập, JWT, guard
+- `auth/` — đăng ký, đăng nhập, JWT; có thêm `guards/`, `strategies/`, `decorators/`, `interfaces/`
+  - Rate limit: `signup` và `login` gắn `ThrottlerGuard` (`@nestjs/throttler`), mỗi IP tối đa 10 lần/phút, vượt thì trả 429. Số liệu ở `auth.constants.ts`. Nếu deploy sau reverse proxy (nginx, Vercel…) thì phải bật `trust proxy`, không thì mọi người dùng chung một IP của proxy.
 - `users/`, `conversations/` (chat 1-1), `messages/`
-- `chat/` — `ChatGateway` (Socket.IO), `PresenceService` (ai đang online), `ws-auth.service.ts` (xác thực socket)
+- `chat/` — `ChatGateway` (Socket.IO), `PresenceService` (ai đang online), `ws-auth.service.ts` (xác thực socket), `chat.types.ts` (kiểu payload)
+
+Gateway và controller chỉ điều phối: nhận dữ liệu, gọi service, trả kết quả. Truy vấn database và kiểm tra quyền (ví dụ `ConversationsService.findByIdForUser`) nằm trong service.
 
 Bảng: `users`, `conversations`, `messages`, `conversation_participants` (bảng nối), `message_reads` (ai đã đọc tin nào). Khoá chính là UUID dạng chuỗi.
 
 ## Hợp đồng với frontend (đừng phá)
 
-- Entity dùng thuộc tính `id`, nhưng `toJSON()` của từng entity trả về **`_id`** vì frontend đã viết theo định dạng đó. `senderId` là object user khi quan hệ `sender` được nạp; `readBy` là mảng id; `unreadCount` do `ConversationsService` tính.
-- `User.toJSON()` không bao giờ trả `password`. Giữ nguyên.
+- Entity được trả **nguyên dạng** cho client (không còn `toJSON()` đổi tên field): id nằm ở `id`, cột trống là `null`, `senderId` luôn là chuỗi id, `sender` / `reads` / `participants` chỉ có khi truy vấn nạp kèm quan hệ. `unreadCount` do `ConversationsService` tính. Việc đổi sang dạng UI cần nằm ở frontend (`lib/chat-mappers.ts`).
+- Cột `User.password` có `select: false` nên không bao giờ bị lấy ra, kể cả qua `participants` / `sender`. Giữ nguyên. Chỉ `UsersService.findByEmail` chọn lấy password (để đăng nhập); không trả kết quả đó thẳng cho client.
 - Tên sự kiện socket phải khớp `SOCKET_EVENTS` trong `../realtime-chat/src/services/socket.service.ts`. Đổi một bên thì phải đổi cả bên kia.
 
 ## Những chỗ dễ sai
@@ -49,6 +52,5 @@ Bảng: `users`, `conversations`, `messages`, `conversation_participants` (bản
 - Cột `created_at` / `updated_at` là `datetime(3)`, nên phải đặt `default` và `onUpdate` là `CURRENT_TIMESTAMP(3)`. TypeORM mặc định dùng `(6)`, MySQL sẽ báo `Invalid default value`.
 - `conversations.last_message_id` cố ý **không có khoá ngoại** để tránh vòng tròn với `messages` khi xoá dây chuyền.
 - Các khoá ngoại khác đều `ON DELETE CASCADE`: xoá user thì xoá luôn tin nhắn của họ.
-- `participants` luôn kéo theo cột `password` của user trong câu SQL; chỉ `toJSON()` ngăn nó lộ ra. Đừng bỏ `toJSON()`.
 - Đếm tin chưa đọc và đánh dấu đã đọc đang lọc bằng JavaScript (`message.isReadBy`). Với hàng chục nghìn tin thì nên chuyển lại sang một câu SQL đếm.
 - Mongo đã được gỡ hết. Đừng thêm lại `mongoose` hay `@nestjs/mongoose`.

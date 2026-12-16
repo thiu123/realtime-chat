@@ -7,7 +7,6 @@ import { ChatLoadingScreen } from "@/components/chat/ChatLoadingScreen";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { TopBar } from "@/components/chat/TopBar";
 import { UserDetailPanel } from "@/components/chat/UserDetailPanel";
-import { useChatActions } from "@/hooks/useChatActions";
 import { useChatData } from "@/hooks/useChatData";
 import { useChatSocket } from "@/hooks/useChatSocket";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
@@ -24,7 +23,6 @@ import { useChatStore } from "@/stores/chat.store";
  * - useRequireAuth : chưa đăng nhập thì đá về /login
  * - useChatSocket  : kết nối realtime, đổ sự kiện vào store
  * - useChatData    : gọi REST API nạp dữ liệu vào store
- * - useChatActions : các hành động gửi lên server (gửi/sửa/xoá tin, đang gõ)
  */
 export default function ChatPage() {
   const { user } = useRequireAuth();
@@ -32,8 +30,6 @@ export default function ChatPage() {
   // Gọi useChatSocket trước useChatData để socket sẵn sàng khi cần emit.
   const { typingUser } = useChatSocket();
   useChatData();
-  const { sendMessage, editMessage, deleteMessage, setTyping } =
-    useChatActions();
 
   const loading = useChatStore((state) => state.loading);
   const activeConversation = useChatStore((state) =>
@@ -77,10 +73,6 @@ export default function ChatPage() {
               typingUser={typingUser}
               detailsOpen={detailsOpen && Boolean(activeConversation)}
               onToggleDetails={() => setDetailsOpen((open) => !open)}
-              onSendMessage={sendMessage}
-              onTypingChange={setTyping}
-              onEditMessage={editMessage}
-              onDeleteMessage={deleteMessage}
             />
           </main>
 

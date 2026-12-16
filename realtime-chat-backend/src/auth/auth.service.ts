@@ -9,7 +9,7 @@ import * as bcrypt from 'bcryptjs';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
-import { JwtPayload } from './jwt-payload.interface';
+import { JwtPayload } from './interfaces/jwt-payload.interface';
 import { LoginDto } from './dto/login.dto';
 
 /** Số vòng băm của bcrypt: càng lớn càng chậm và càng khó bị dò mật khẩu. */
@@ -77,6 +77,8 @@ export class AuthService {
         email: user.email,
         name: user.name,
         avatar: user.avatar ?? '',
+        statusEmoji: user.statusEmoji ?? '',
+        statusText: user.statusText ?? '',
       },
     };
   }

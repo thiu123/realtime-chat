@@ -1,6 +1,8 @@
+import type { MessageType } from "./api";
+
 /**
  * Kiểu dữ liệu dùng cho phần giao diện.
- * Đơn giản hơn kiểu API: dùng `id` thay cho `_id`, và chỉ giữ những gì UI cần vẽ.
+ * Đơn giản hơn kiểu API: chỉ giữ những gì UI cần vẽ.
  */
 
 export interface User {
@@ -8,6 +10,9 @@ export interface User {
   name: string;
   avatar: string;
   online?: boolean;
+  /** Trạng thái cá nhân. Chuỗi rỗng hoặc không có nghĩa là chưa đặt. */
+  statusEmoji?: string;
+  statusText?: string;
 }
 
 export interface Message {
@@ -16,13 +21,13 @@ export interface Message {
   content?: string;
   /** Chuỗi ISO, ví dụ "2026-09-13T10:37:14.137Z". */
   timestamp: string;
-  type: "text" | "image" | "emoji";
+  type: MessageType;
   /** Ảnh dạng base64 (chỉ có khi type = "image"). */
   imageUrl?: string;
   /** Id những người đã đọc, dùng để hiện dấu tích đôi. */
-  readBy?: string[];
+  readBy: string[];
   /** true khi có người khác ngoài người gửi đã đọc. */
-  read?: boolean;
+  read: boolean;
 }
 
 export interface Conversation {
@@ -33,5 +38,5 @@ export interface Conversation {
   lastMessage: string;
   /** Giờ của tin nhắn cuối, đã format sẵn để hiển thị. */
   timestamp: string;
-  unreadCount?: number;
+  unreadCount: number;
 }

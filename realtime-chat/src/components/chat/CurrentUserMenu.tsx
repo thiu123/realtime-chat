@@ -1,10 +1,11 @@
 "use client";
 
-import { Camera, LogOut } from "lucide-react";
+import { Camera, LogOut, Smile } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
-import { ChatAvatar } from "./Avatar";
+import { ChatAvatar } from "./ChatAvatar";
+import { StatusDialog } from "./StatusDialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,20 +15,24 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAvatarUpload } from "@/hooks/useAvatarUpload";
+import { formatStatus } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth.store";
 import { useChatStore } from "@/stores/chat.store";
 
 /**
  * Ảnh đại diện của mình ở góc phải thanh trên cùng, bấm vào ra menu:
- * đổi ảnh đại diện / đăng xuất.
+ * đặt trạng thái / đổi ảnh đại diện / đăng xuất.
  */
 export function CurrentUserMenu() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const resetChat = useChatStore((state) => state.reset);
+  const status = formatStatus(user);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Hộp thoại trạng thái nằm NGOÀI menu: menu đóng lại thì hộp thoại vẫn còn.
+  const [isStatusOpen, setIsStatusOpen] = useState(false);
   const { isUploading, uploadAvatar } = useAvatarUpload();
 
   const handleLogout = () => {
@@ -46,7 +51,8 @@ export function CurrentUserMenu() {
 
   return (
     <>
-      <DropdownMenu>
+      {/* modal={false}: nếu không, mở hộp thoại từ một mục menu sẽ làm trang bị khoá chuột. */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -76,9 +82,20 @@ export function CurrentUserMenu() {
               {user?.name}
             </p>
             <p className="truncate text-xs text-muted">{user?.email}</p>
+            {status && (
+              <p className="mt-1 truncate text-xs text-ink">{status}</p>
+            )}
           </DropdownMenuLabel>
 
           <DropdownMenuSeparator />
+
+          <DropdownMenuItem
+            className="cursor-pointer"
+            onSelect={() => setIsStatusOpen(true)}
+          >
+            <Smile />
+            Set status
+          </DropdownMenuItem>
 
           <DropdownMenuItem
             className="cursor-pointer"
@@ -94,6 +111,8 @@ export function CurrentUserMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <StatusDialog open={isStatusOpen} onOpenChange={setIsStatusOpen} />
 
       <input
         ref={fileInputRef}

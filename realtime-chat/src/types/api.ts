@@ -1,53 +1,67 @@
 /**
- * Kiểu dữ liệu ĐÚNG NHƯ backend trả về (MongoDB dùng `_id`).
- * Trước khi đưa lên UI, các kiểu này được đổi sang kiểu trong `types/chat.ts`
- * bằng `toUIConversation` / `toUIMessage` trong `stores/chat.store.ts`.
+ * Kiểu dữ liệu ĐÚNG NHƯ backend trả về: chính là các entity của NestJS, không đổi tên field
+ * (id nằm ở `id`, cột trống là `null`). Trước khi đưa lên UI, các kiểu này được đổi sang
+ * kiểu trong `types/chat.ts` bằng `toUIConversation` / `toUIMessage` trong `lib/chat-mappers.ts`.
  */
 
 /** Loại tin nhắn backend hỗ trợ. */
 export type MessageType = "text" | "emoji" | "image";
 
 export interface ApiUser {
-  _id: string;
+  id: string;
   name: string;
   email: string;
-  avatar?: string;
+  avatar?: string | null;
+  /** Trạng thái cá nhân: emoji + dòng chữ. null hoặc chuỗi rỗng nghĩa là chưa đặt. */
+  statusEmoji?: string | null;
+  statusText?: string | null;
   /** Do client tự gắn thêm dựa trên sự kiện presence, backend không trả về. */
   online?: boolean;
 }
 
+/** Một dòng "người này đã đọc tin nhắn này" (bảng message_reads). */
+export interface ApiMessageRead {
+  userId: string;
+}
+
 export interface ApiMessage {
-  _id: string;
+  id: string;
   conversationId: string;
-  /** Đã populate thì là object user, chưa populate thì chỉ là id. */
-  senderId: ApiUser | string;
+  senderId: string;
+  /** Thông tin người gửi, chỉ có khi backend nạp kèm quan hệ. */
+  sender?: ApiUser;
   content: string;
   type: MessageType;
   /** Ảnh dạng base64, chỉ có khi type = "image". */
-  imageUrl?: string;
-  /** Id những người đã đọc tin nhắn này. */
-  readBy?: string[];
+  imageUrl?: string | null;
+  /** Những người đã đọc tin nhắn này, chỉ có khi backend nạp kèm quan hệ. */
+  reads?: ApiMessageRead[];
   createdAt: string;
   updatedAt: string;
 }
 
 export interface ApiConversation {
-  _id: string;
+  id: string;
   participants: ApiUser[];
-  lastMessage?: ApiMessage;
-  lastMessageAt?: string;
+  lastMessage?: ApiMessage | null;
+  lastMessageAt?: string | null;
   unreadCount?: number;
   createdAt: string;
   updatedAt: string;
 }
 
+/** Người đang đăng nhập (do AuthService dựng riêng, không có createdAt/updatedAt). */
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  avatar?: string;
+  statusEmoji?: string;
+  statusText?: string;
+}
+
 /** Kết quả của POST /auth/login và POST /auth/signup. */
 export interface AuthResponse {
   access_token: string;
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    avatar?: string;
-  };
+  user: AuthUser;
 }

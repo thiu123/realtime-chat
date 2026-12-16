@@ -20,21 +20,21 @@ import { Message } from './message.entity';
 @Entity('message_reads')
 export class MessageRead {
   @PrimaryColumn({ name: 'message_id', type: 'varchar', length: 36 })
-  messageId: string;
+  messageId!: string;
 
   @PrimaryColumn({ name: 'user_id', type: 'varchar', length: 36 })
-  userId: string;
+  userId!: string;
 
   @ManyToOne(() => Message, (message) => message.reads, {
     onDelete: 'CASCADE', // xoá tin nhắn thì xoá luôn các dòng "đã đọc"
     nullable: false,
   })
   @JoinColumn({ name: 'message_id' })
-  message: Relation<Message>;
+  message!: Relation<Message>;
 
   @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'user_id' })
-  user: Relation<User>;
+  user!: Relation<User>;
 
   @CreateDateColumn({
     name: 'created_at',
@@ -42,5 +42,5 @@ export class MessageRead {
     precision: 3,
     default: () => 'CURRENT_TIMESTAMP(3)',
   })
-  readAt: Date;
+  readAt!: Date;
 }

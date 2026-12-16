@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import { formatTime, getConversationPreview, getSenderId } from "@/lib/chat-mappers";
+import { formatTime, getConversationPreview } from "@/lib/chat-mappers";
 import type { ApiMessage, ApiUser } from "@/types/api";
 import type { Conversation, Message } from "@/types/chat";
 
@@ -49,12 +49,15 @@ interface ChatActions {
   setUsers: (users: ApiUser[]) => void;
   setLoading: (loading: boolean) => void;
   setUserOnlineStatus: (userId: string, online: boolean) => void;
+  /** Một người đổi trạng thái cá nhân: cập nhật ở danh sách chat và danh bạ. */
+  setUserStatus: (
+    userId: string,
+    statusEmoji: string,
+    statusText: string,
+  ) => void;
 
   /** Cập nhật dòng xem trước + đẩy cuộc trò chuyện lên đầu danh sách. */
-  applyIncomingMessage: (
-    message: ApiMessage,
-    context: { activeConversationId: string; currentUserId: string },
-  ) => void;
+  applyIncomingMessage: (message: ApiMessage, currentUserId: string) => void;
   markMessagesRead: (messageIds: string[], readerId: string) => void;
   markConversationRead: (conversationId: string) => void;
 
@@ -75,6 +78,45 @@ const initialState: ChatState = {
   messagesReloadKey: 0,
 };
 
+/** Gắn lại trạng thái online đã nhớ vào người kia của một cuộc trò chuyện. */
+const withOnline = (
+  conversation: Conversation,
+  onlineUsers: ChatState["onlineUsers"],
+): Conversation => ({
+  ...conversation,
+  user: {
+    ...conversation.user,
+    online: onlineUsers[conversation.user.id] ?? false,
+  },
+});
+
+/** Xoá số tin chưa đọc của một cuộc trò chuyện. */
+const clearUnread = (conversations: Conversation[], conversationId: string) =>
+  conversations.map((conversation) =>
+    conversation.id === conversationId
+      ? { ...conversation, unreadCount: 0 }
+      : conversation,
+  );
+
+/**
+ * Sửa thông tin của một người ở cả hai nơi họ xuất hiện:
+ * danh sách chat (`conversations`) và danh bạ (`users`).
+ */
+const patchUser = (
+  state: ChatState,
+  userId: string,
+  patch: { online?: boolean; statusEmoji?: string; statusText?: string },
+) => ({
+  conversations: state.conversations.map((conversation) =>
+    conversation.user.id === userId
+      ? { ...conversation, user: { ...conversation.user, ...patch } }
+      : conversation,
+  ),
+  users: state.users.map((user) =>
+    user.id === userId ? { ...user, ...patch } : user,
+  ),
+});
+
 export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
   ...initialState,
 
@@ -87,13 +129,9 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
   setConversations: (conversations) =>
     set((state) => ({
-      conversations: conversations.map((conversation) => ({
-        ...conversation,
-        user: {
-          ...conversation.user,
-          online: state.onlineUsers[conversation.user.id] ?? false,
-        },
-      })),
+      conversations: conversations.map((conversation) =>
+        withOnline(conversation, state.onlineUsers),
+      ),
     })),
 
   addConversation: (conversation) =>
@@ -105,13 +143,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
       return {
         conversations: [
-          {
-            ...conversation,
-            user: {
-              ...conversation.user,
-              online: state.onlineUsers[conversation.user.id] ?? false,
-            },
-          },
+          withOnline(conversation, state.onlineUsers),
           ...state.conversations,
         ],
       };
@@ -125,11 +157,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
         ? { messages: [], messagesLoading: true, messagesError: false }
         : {}),
       // Mở cuộc trò chuyện nào thì xoá luôn số tin chưa đọc của nó.
-      conversations: state.conversations.map((conversation) =>
-        conversation.id === conversationId
-          ? { ...conversation, unreadCount: 0 }
-          : conversation,
-      ),
+      conversations: clearUnread(state.conversations, conversationId),
     })),
 
   setSearchKeyword: (keyword) => set({ searchKeyword: keyword }),
@@ -171,7 +199,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
     set((state) => ({
       users: users.map((user) => ({
         ...user,
-        online: state.onlineUsers[user._id] ?? false,
+        online: state.onlineUsers[user.id] ?? false,
       })),
     })),
 
@@ -180,37 +208,29 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
   setUserOnlineStatus: (userId, online) =>
     set((state) => ({
       onlineUsers: { ...state.onlineUsers, [userId]: online },
-      conversations: state.conversations.map((conversation) =>
-        conversation.user.id === userId
-          ? { ...conversation, user: { ...conversation.user, online } }
-          : conversation,
-      ),
-      users: state.users.map((user) =>
-        user._id === userId ? { ...user, online } : user,
-      ),
+      ...patchUser(state, userId, { online }),
     })),
 
-  applyIncomingMessage: (message, context) =>
-    set((state) => {
-      // Chỉ cộng tin chưa đọc khi tin của người khác VÀ mình đang không mở đoạn chat đó.
-      const isFromSomeoneElse =
-        getSenderId(message) !== context.currentUserId;
-      const isConversationClosed =
-        message.conversationId !== context.activeConversationId;
-      const shouldIncrementUnread = isFromSomeoneElse && isConversationClosed;
+  setUserStatus: (userId, statusEmoji, statusText) =>
+    set((state) => patchUser(state, userId, { statusEmoji, statusText })),
 
+  applyIncomingMessage: (message, currentUserId) =>
+    set((state) => {
       const target = state.conversations.find(
         (conversation) => conversation.id === message.conversationId,
       );
       if (!target) return state;
 
+      // Chỉ cộng tin chưa đọc khi tin của người khác VÀ mình đang không mở đoạn chat đó.
+      const isUnread =
+        message.senderId !== currentUserId &&
+        message.conversationId !== state.activeConversationId;
+
       const updated: Conversation = {
         ...target,
         lastMessage: getConversationPreview(message),
         timestamp: formatTime(message.createdAt),
-        unreadCount: shouldIncrementUnread
-          ? (target.unreadCount ?? 0) + 1
-          : (target.unreadCount ?? 0),
+        unreadCount: target.unreadCount + (isUnread ? 1 : 0),
       };
 
       // Đưa lên đầu danh sách giống các app chat khác.
@@ -227,24 +247,18 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
   markMessagesRead: (messageIds, readerId) =>
     set((state) => ({
       messages: state.messages.map((message) => {
-        if (!messageIds.includes(message.id)) return message;
+        const alreadyRead = message.readBy.includes(readerId);
+        if (!messageIds.includes(message.id) || alreadyRead) return message;
 
-        const readBy = message.readBy ?? [];
-        const nextReadBy = readBy.includes(readerId)
-          ? readBy
-          : [...readBy, readerId];
+        const readBy = [...message.readBy, readerId];
 
-        return { ...message, readBy: nextReadBy, read: nextReadBy.length > 1 };
+        return { ...message, readBy, read: readBy.length > 1 };
       }),
     })),
 
   markConversationRead: (conversationId) =>
     set((state) => ({
-      conversations: state.conversations.map((conversation) =>
-        conversation.id === conversationId
-          ? { ...conversation, unreadCount: 0 }
-          : conversation,
-      ),
+      conversations: clearUnread(state.conversations, conversationId),
     })),
 
   reset: () => set(initialState),

@@ -3,14 +3,15 @@
 import { Plus, Send } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { EmojiPickerButton } from "./EmojiPicker";
+import { EmojiPickerButton } from "./EmojiPickerButton";
 import { ImageAttachmentPreview } from "./ImageAttachmentPreview";
 import { TypingIndicator } from "./TypingIndicator";
 import { Button } from "@/components/ui/button";
 import { useTypingNotifier } from "@/hooks/useTypingNotifier";
+import { readFileAsBase64 } from "@/lib/files";
 import type { MessageType } from "@/types/api";
 
-/** Ảnh gửi kèm được lưu base64 trong MongoDB nên phải giới hạn dung lượng. */
+/** Ảnh gửi kèm được lưu base64 trong database nên phải giới hạn dung lượng. */
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024; // 2MB
 
 interface MessageInputProps {
@@ -62,7 +63,9 @@ export function MessageInput({
     }
   };
 
-  const handlePickImage = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePickImage = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = event.target.files?.[0];
     // Xoá value ngay để chọn lại đúng file vừa rồi vẫn kích hoạt onChange.
     event.target.value = "";
@@ -74,10 +77,12 @@ export function MessageInput({
       return;
     }
 
-    setImageError("");
-    const reader = new FileReader();
-    reader.onload = () => setImageBase64(reader.result as string);
-    reader.readAsDataURL(file);
+    try {
+      setImageBase64(await readFileAsBase64(file));
+      setImageError("");
+    } catch {
+      setImageError("Couldn’t read that image. Try another one.");
+    }
   };
 
   return (

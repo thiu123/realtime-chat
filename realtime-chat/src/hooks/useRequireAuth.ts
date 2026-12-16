@@ -21,7 +21,7 @@ export function useRequireAuth() {
     if (!user) router.replace("/login");
   }, [hasHydrated, user, router]);
 
-  return { user, isReady: hasHydrated };
+  return { user };
 }
 
 /**

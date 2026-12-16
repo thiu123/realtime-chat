@@ -1,25 +1,21 @@
 import { api } from "@/lib/axios";
 import type { AuthResponse } from "@/types/api";
 
-export interface LoginPayload {
+/** Đăng nhập bằng email + mật khẩu, trả về user và access token. */
+export const login = async (payload: {
   email: string;
   password: string;
-}
+}): Promise<AuthResponse> => {
+  const response = await api.post<AuthResponse>("/auth/login", payload);
+  return response.data;
+};
 
-export interface SignupPayload {
+/** Tạo tài khoản mới. */
+export const signup = async (payload: {
   name: string;
   email: string;
   password: string;
-}
-
-export const authService = {
-  login: async (payload: LoginPayload) => {
-    const response = await api.post<AuthResponse>("/auth/login", payload);
-    return response.data;
-  },
-
-  signup: async (payload: SignupPayload) => {
-    const response = await api.post<AuthResponse>("/auth/signup", payload);
-    return response.data;
-  },
+}): Promise<AuthResponse> => {
+  const response = await api.post<AuthResponse>("/auth/signup", payload);
+  return response.data;
 };

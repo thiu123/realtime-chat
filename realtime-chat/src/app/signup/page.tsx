@@ -1,21 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { AuthLayout } from "@/components/auth/AuthLayout";
-import { FormError } from "@/components/auth/FormError";
+import { FormError } from "@/components/ui/form-error";
 import { PasswordField } from "@/components/auth/PasswordField";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { TermsCheckbox } from "@/components/auth/TermsCheckbox";
 import { TextField } from "@/components/auth/TextField";
 import { useRedirectIfAuthenticated } from "@/hooks/useRequireAuth";
 import { getErrorMessage } from "@/lib/errors";
-import { authService } from "@/services/auth.service";
-
-const LINK_CLASS =
-  "font-medium text-ink underline underline-offset-4 decoration-rule-2 hover:decoration-accent-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+import { signup } from "@/services/auth.service";
 
 /** Backend đang yêu cầu mật khẩu tối thiểu 6 ký tự (CreateUserDto). */
 const MIN_PASSWORD_LENGTH = 6;
@@ -49,7 +45,7 @@ export default function SignupPage() {
 
     setIsLoading(true);
     try {
-      await authService.signup({ name, email, password });
+      await signup({ name, email, password });
       // Đăng ký xong quay về trang đăng nhập để vào bằng tài khoản vừa tạo.
       router.replace("/login");
     } catch (caught) {
@@ -63,14 +59,11 @@ export default function SignupPage() {
     <AuthLayout
       title="Create your account"
       subtitle="It takes a minute. You'll sign in right after."
-      footer={
-        <>
-          Already have an account?{" "}
-          <Link href="/login" className={LINK_CLASS}>
-            Sign in
-          </Link>
-        </>
-      }
+      footer={{
+        text: "Already have an account?",
+        linkLabel: "Sign in",
+        href: "/login",
+      }}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />

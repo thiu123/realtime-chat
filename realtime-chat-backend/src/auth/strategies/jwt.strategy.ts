@@ -5,7 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 
 import { AuthService } from '../auth.service';
 import { JWT_FALLBACK_SECRET, JWT_SECRET_ENV_KEY } from '../auth.constants';
-import { JwtPayload } from '../jwt-payload.interface';
+import { JwtPayload } from '../interfaces/jwt-payload.interface';
 
 /**
  * Chịu trách nhiệm KIỂM TRA token ở mỗi request được bảo vệ bởi JwtAuthGuard.

@@ -44,7 +44,7 @@ export function useChatData() {
         ]);
 
         // Bỏ chính mình ra khỏi danh sách người có thể nhắn tin.
-        store.setUsers(users.filter((user) => user._id !== currentUserId));
+        store.setUsers(users.filter((user) => user.id !== currentUserId));
 
         const uiConversations = conversations.map((conversation) =>
           toUIConversation(conversation, currentUserId),

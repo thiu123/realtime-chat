@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import type { User } from '../users/entities/user.entity';
@@ -11,13 +12,16 @@ import { LoginDto } from './dto/login.dto';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  // ThrottlerGuard: quá giới hạn lần gọi trong 1 phút thì trả 429 Too Many Requests.
   /** POST /api/auth/signup - body: { name?, email, password } */
+  @UseGuards(ThrottlerGuard)
   @Post('signup')
   signup(@Body() createUserDto: CreateUserDto) {
     return this.authService.signup(createUserDto);
   }
 
   /** POST /api/auth/login - body: { email, password } */
+  @UseGuards(ThrottlerGuard)
   @Post('login')
   login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);

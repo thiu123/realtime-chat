@@ -102,7 +102,7 @@ export class ConversationsService {
   }
 
   /** Tìm cuộc trò chuyện chứa đúng 2 người này, không có thì trả về null. */
-  async findBetweenUsers(userId: string, participantId: string) {
+  private async findBetweenUsers(userId: string, participantId: string) {
     const conversations = await this.findConversationsOfUser(userId);
 
     return (
@@ -122,6 +122,20 @@ export class ConversationsService {
       where: { id: conversationId },
       relations: WITH_PARTICIPANTS_AND_LAST_MESSAGE,
     });
+  }
+
+  /**
+   * Lấy cuộc trò chuyện nếu `userId` thật sự là thành viên của nó.
+   * Trả về null nếu không tồn tại HOẶC không phải thành viên - gộp hai trường hợp
+   * làm một để người ngoài không dò được id nào có tồn tại.
+   */
+  async findByIdForUser(conversationId: string, userId: string) {
+    const conversation = await this.findById(conversationId);
+    const isParticipant = conversation?.participants.some(
+      (participant) => participant.id === userId,
+    );
+
+    return conversation && isParticipant ? conversation : null;
   }
 
   /** Giống findById nhưng ném lỗi 404 nếu không tìm thấy -> dùng cho REST API. */

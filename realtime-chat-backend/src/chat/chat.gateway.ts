@@ -13,6 +13,8 @@ import {
 import { ConversationsService } from '../conversations/conversations.service';
 import { Conversation } from '../conversations/entities/conversation.entity';
 import { MessagesService } from '../messages/messages.service';
+import { UpdateStatusDto } from '../users/dto/update-status.dto';
+import { UsersService } from '../users/users.service';
 import type {
   ChatServer,
   ChatSocket,
@@ -57,6 +59,7 @@ export class ChatGateway
   constructor(
     private readonly messagesService: MessagesService,
     private readonly conversationsService: ConversationsService,
+    private readonly usersService: UsersService,
     private readonly presenceService: PresenceService,
     private readonly wsAuthService: WsAuthService,
   ) {}
@@ -116,6 +119,8 @@ export class ChatGateway
     this.server.emit('presence:update', { userId, online: true });
 
     // ...và gửi riêng cho người vừa vào danh sách những ai đang online.
+    // Socket nối lại sau khi rớt mạng cũng đi qua đây, nên client luôn có danh
+    // sách mới mà không cần hỏi lại.
     client.emit('presence:list', {
       onlineUserIds: this.presenceService.getOnlineUserIds(),
     });
@@ -138,27 +143,36 @@ export class ChatGateway
   }
 
   // --------------------------------------------------------------------------
-  // Trạng thái online
+  // Trạng thái cá nhân
   // --------------------------------------------------------------------------
 
   /**
-   * Xin lại danh sách người đang online.
-   *
-   * Việc đánh dấu online đã làm xong ở handleConnection; sự kiện này chỉ còn để
-   * client hỏi lại danh sách (ví dụ sau khi tải xong danh bạ). Không nhận payload:
-   * userId luôn là chủ của socket này.
+   * Đổi trạng thái cá nhân (emoji + dòng chữ) rồi báo cho mọi người đang online,
+   * giống cách báo online/offline ở trên. userId luôn lấy từ token của socket.
    */
-  @SubscribeMessage('presence:online')
-  handlePresenceOnline(@ConnectedSocket() client: ChatSocket) {
-    if (!this.getUserId(client)) {
+  @SubscribeMessage('updateStatus')
+  async handleUpdateStatus(
+    @ConnectedSocket() client: ChatSocket,
+    @MessageBody() payload: UpdateStatusDto,
+  ) {
+    const userId = this.getUserId(client);
+    if (!userId) {
       return this.unauthorized();
     }
 
-    client.emit('presence:list', {
-      onlineUserIds: this.presenceService.getOnlineUserIds(),
-    });
+    try {
+      const user = await this.usersService.updateStatus(userId, payload);
+      const status = {
+        statusEmoji: user.statusEmoji ?? '',
+        statusText: user.statusText ?? '',
+      };
 
-    return { status: 'ok' };
+      this.server.emit('userStatusUpdate', { userId, ...status });
+
+      return { status: 'updated', ...status };
+    } catch (error) {
+      return this.toErrorResponse(error, 'Đổi trạng thái thất bại');
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -183,7 +197,10 @@ export class ChatGateway
 
     // Không kiểm tra thì ai cũng vào được phòng của người khác và đọc lén
     // toàn bộ tin nhắn realtime của họ.
-    const conversation = await this.findConversationFor(conversationId, userId);
+    const conversation = await this.conversationsService.findByIdForUser(
+      conversationId,
+      userId,
+    );
     if (!conversation) {
       return {
         status: 'error',
@@ -211,7 +228,7 @@ export class ChatGateway
 
     try {
       // 1. Chỉ thành viên của cuộc trò chuyện mới được gửi vào đó.
-      const conversation = await this.findConversationFor(
+      const conversation = await this.conversationsService.findByIdForUser(
         payload.conversationId,
         senderId,
       );
@@ -223,12 +240,7 @@ export class ChatGateway
       }
 
       // 2. Lưu tin nhắn vào database; người gửi lấy từ token, không từ payload.
-      const message = await this.messagesService.create(senderId, {
-        conversationId: payload.conversationId,
-        content: payload.content ?? '',
-        type: payload.type,
-        imageUrl: payload.imageUrl,
-      });
+      const message = await this.messagesService.create(senderId, payload);
 
       // 3. Cập nhật "tin nhắn cuối" để danh sách chat sắp xếp lại đúng thứ tự.
       await this.conversationsService.updateLastMessage(
@@ -347,7 +359,7 @@ export class ChatGateway
     }
 
     try {
-      const conversation = await this.findConversationFor(
+      const conversation = await this.conversationsService.findByIdForUser(
         conversationId,
         userId,
       );
@@ -392,26 +404,6 @@ export class ChatGateway
   /** Trả lời chung cho socket chưa xác thực (về lý thuyết không xảy ra). */
   private unauthorized() {
     return { status: 'error', message: 'Chưa xác thực' };
-  }
-
-  /**
-   * Lấy cuộc trò chuyện và kiểm tra `userId` có thật sự là thành viên hay không.
-   * Trả về null nếu không tồn tại HOẶC không phải thành viên - gộp hai trường hợp
-   * làm một để người ngoài không dò được id nào có tồn tại.
-   */
-  private async findConversationFor(conversationId: string, userId: string) {
-    const conversation =
-      await this.conversationsService.findById(conversationId);
-
-    if (!conversation) {
-      return null;
-    }
-
-    const isParticipant = conversation.participants.some(
-      (participant) => participant.id === userId,
-    );
-
-    return isParticipant ? conversation : null;
   }
 
   /** Tên room riêng của một user (gom mọi tab của người đó). */

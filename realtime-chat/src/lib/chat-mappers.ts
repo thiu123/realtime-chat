@@ -13,12 +13,10 @@ export const formatTime = (isoDate: string): string =>
     minute: "2-digit",
   });
 
-/** senderId có thể là object đã populate hoặc chỉ là id — luôn lấy ra id. */
-export const getSenderId = (message: ApiMessage): string =>
-  typeof message.senderId === "object" ? message.senderId._id : message.senderId;
-
 /** Dòng chữ xem trước hiển thị dưới tên người trong danh sách chat. */
-export const getConversationPreview = (message?: ApiMessage): string => {
+export const getConversationPreview = (
+  message?: ApiMessage | null,
+): string => {
   if (!message) return "No messages yet";
   if (message.type === "image" && !message.content) return "Photo";
 
@@ -31,15 +29,17 @@ export const toUIConversation = (
 ): Conversation => {
   // Chat 1-1 nên "người kia" là người tham gia không phải mình.
   const otherUser = conversation.participants.find(
-    (participant) => participant._id !== currentUserId,
+    (participant) => participant.id !== currentUserId,
   );
 
   return {
-    id: conversation._id,
+    id: conversation.id,
     user: {
-      id: otherUser?._id ?? "",
+      id: otherUser?.id ?? "",
       name: otherUser?.name ?? "Unknown",
       avatar: otherUser?.avatar ?? "",
+      statusEmoji: otherUser?.statusEmoji ?? "",
+      statusText: otherUser?.statusText ?? "",
       online: false, // sẽ được cập nhật lại qua sự kiện presence
     },
     lastMessage: getConversationPreview(conversation.lastMessage),
@@ -51,15 +51,16 @@ export const toUIConversation = (
 };
 
 export const toUIMessage = (message: ApiMessage): Message => {
-  const readBy = message.readBy ?? [];
+  // Backend trả `reads` là các dòng (tin nhắn, người đọc); UI chỉ cần danh sách id.
+  const readBy = (message.reads ?? []).map((read) => read.userId);
 
   return {
-    id: message._id,
-    senderId: getSenderId(message),
+    id: message.id,
+    senderId: message.senderId,
     content: message.content,
     type: message.type || "text",
     timestamp: message.createdAt,
-    imageUrl: message.imageUrl,
+    imageUrl: message.imageUrl ?? undefined,
     readBy,
     // Người gửi luôn nằm sẵn trong readBy, nên >1 nghĩa là người kia đã đọc.
     read: readBy.length > 1,

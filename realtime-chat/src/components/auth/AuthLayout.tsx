@@ -1,4 +1,5 @@
 import { MessageSquare } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 interface AuthLayoutProps {
@@ -6,8 +7,8 @@ interface AuthLayoutProps {
   subtitle: string;
   /** Form đăng nhập / đăng ký. */
   children: ReactNode;
-  /** Dòng chuyển qua trang còn lại, nằm dưới thẻ form. */
-  footer: ReactNode;
+  /** Dòng chuyển qua trang còn lại, nằm dưới thẻ form: câu hỏi + link. */
+  footer: { text: string; linkLabel: string; href: string };
 }
 
 /**
@@ -36,7 +37,15 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
             <div className="mt-6">{children}</div>
           </div>
 
-          <p className="mt-5 text-center text-sm text-muted">{footer}</p>
+          <p className="mt-5 text-center text-sm text-muted">
+            {footer.text}{" "}
+            <Link
+              href={footer.href}
+              className="font-medium text-ink underline underline-offset-4 decoration-rule-2 hover:decoration-accent-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              {footer.linkLabel}
+            </Link>
+          </p>
         </div>
       </main>
     </div>

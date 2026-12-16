@@ -12,3 +12,7 @@ export const JWT_FALLBACK_SECRET = 'dev-secret-hay-doi-truoc-khi-deploy';
 
 /** Token hết hạn sau 7 ngày. */
 export const JWT_EXPIRES_IN = '7d';
+
+/** Chống dò mật khẩu: mỗi IP chỉ được gọi signup/login tối đa 10 lần trong 1 phút. */
+export const AUTH_THROTTLE_TTL_MS = 60_000;
+export const AUTH_THROTTLE_LIMIT = 10;

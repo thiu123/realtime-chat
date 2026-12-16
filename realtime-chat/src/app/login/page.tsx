@@ -1,21 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { AuthLayout } from "@/components/auth/AuthLayout";
-import { FormError } from "@/components/auth/FormError";
+import { FormError } from "@/components/ui/form-error";
 import { PasswordField } from "@/components/auth/PasswordField";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { TextField } from "@/components/auth/TextField";
 import { useRedirectIfAuthenticated } from "@/hooks/useRequireAuth";
 import { getErrorMessage } from "@/lib/errors";
-import { authService } from "@/services/auth.service";
+import { login } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth.store";
-
-const LINK_CLASS =
-  "font-medium text-ink underline underline-offset-4 decoration-rule-2 hover:decoration-accent-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -35,7 +31,7 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const data = await authService.login({ email, password });
+      const data = await login({ email, password });
       setAuth(data.user, data.access_token);
       router.replace("/");
     } catch (caught) {
@@ -49,14 +45,11 @@ export default function LoginPage() {
     <AuthLayout
       title="Sign in to NexusChat"
       subtitle="Use the email and password you signed up with."
-      footer={
-        <>
-          New here?{" "}
-          <Link href="/signup" className={LINK_CLASS}>
-            Create an account
-          </Link>
-        </>
-      }
+      footer={{
+        text: "New here?",
+        linkLabel: "Create an account",
+        href: "/signup",
+      }}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />

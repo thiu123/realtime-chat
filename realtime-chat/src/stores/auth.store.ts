@@ -1,12 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 
-export interface AuthUser {
-  id: string;
-  name: string;
-  email: string;
-  avatar?: string;
-}
+import type { AuthUser } from "@/types/api";
 
 interface AuthState {
   user: AuthUser | null;
@@ -19,6 +14,7 @@ interface AuthActions {
   clearAuth: () => void;
   setHasHydrated: (hasHydrated: boolean) => void;
   updateAvatar: (avatarUrl: string) => void;
+  updateStatus: (statusEmoji: string, statusText: string) => void;
 }
 
 type AuthStore = AuthState & AuthActions;
@@ -43,6 +39,12 @@ export const useAuthStore = create<AuthStore>()(
       updateAvatar: (avatarUrl) =>
         set((state) => ({
           user: state.user ? { ...state.user, avatar: avatarUrl } : null,
+        })),
+
+      // Cập nhật trạng thái cá nhân trong store (để menu và hộp thoại đổi ngay)
+      updateStatus: (statusEmoji, statusText) =>
+        set((state) => ({
+          user: state.user ? { ...state.user, statusEmoji, statusText } : null,
         })),
 
       setHasHydrated: (hasHydrated) => set({ _hasHydrated: hasHydrated }),

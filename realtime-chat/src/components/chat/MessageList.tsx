@@ -4,7 +4,7 @@ import { differenceInMinutes, format, isToday, isYesterday } from "date-fns";
 import { AlertCircle } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { ChatAvatar } from "./Avatar";
+import { ChatAvatar } from "./ChatAvatar";
 import { MessageRow } from "./MessageRow";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth.store";

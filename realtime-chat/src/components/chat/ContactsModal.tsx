@@ -3,7 +3,7 @@
 import { Plus, Search, Users } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { ChatAvatar } from "./Avatar";
+import { ChatAvatar } from "./ChatAvatar";
 import { EmptyState } from "./EmptyState";
 import {
   Dialog,
@@ -109,14 +109,14 @@ export function ContactsModal({ onSelectUser, trigger }: ContactsModalProps) {
           ) : (
             <ul className="flex flex-col">
               {filteredUsers.map((user) => (
-                <li key={user._id}>
+                <li key={user.id}>
                   <button
                     type="button"
-                    onClick={() => handleSelect(user._id)}
+                    onClick={() => handleSelect(user.id)}
                     className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left transition-colors duration-[var(--dur-micro)] hover:bg-paper-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
                   >
                     <ChatAvatar
-                      src={user.avatar}
+                      src={user.avatar ?? undefined}
                       alt={user.name}
                       size="md"
                       online={user.online}
