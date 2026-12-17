@@ -45,6 +45,7 @@ Bảng: `users`, `conversations`, `messages`, `conversation_participants` (bản
 - Entity được trả **nguyên dạng** cho client (không còn `toJSON()` đổi tên field): id nằm ở `id`, cột trống là `null`, `senderId` luôn là chuỗi id, `sender` / `reads` / `participants` chỉ có khi truy vấn nạp kèm quan hệ. `unreadCount` do `ConversationsService` tính. Việc đổi sang dạng UI cần nằm ở frontend (`lib/chat-mappers.ts`).
 - Cột `User.password` có `select: false` nên không bao giờ bị lấy ra, kể cả qua `participants` / `sender`. Giữ nguyên. Chỉ `UsersService.findByEmail` chọn lấy password (để đăng nhập); không trả kết quả đó thẳng cho client.
 - Tên sự kiện socket phải khớp `SOCKET_EVENTS` trong `../realtime-chat/src/services/socket.service.ts`. Đổi một bên thì phải đổi cả bên kia.
+- `GET /api/messages/conversation/:id?before=<messageId>&limit=30` trả `{ messages, hasMore }` (không phải mảng): `messages` xếp cũ -> mới, `hasMore` cho biết còn tin cũ hơn. Không có `before` thì lấy trang mới nhất. Mốc `before` đã bị xoá thì trả 404.
 
 ## Những chỗ dễ sai
 

@@ -1,5 +1,5 @@
 import { api } from "@/lib/axios";
-import type { ApiConversation, ApiMessage, ApiUser } from "@/types/api";
+import type { ApiConversation, ApiMessagePage, ApiUser } from "@/types/api";
 
 /**
  * Các lời gọi REST API tới backend NestJS.
@@ -43,12 +43,20 @@ export const createOrGetConversation = async (
   return response.data;
 };
 
-/** Lịch sử tin nhắn của một cuộc trò chuyện (cũ -> mới). */
+/** Số tin tải mỗi lần: lần mở cuộc trò chuyện và mỗi lần cuộn lên đọc tiếp. */
+export const MESSAGE_PAGE_SIZE = 30;
+
+/**
+ * Một trang lịch sử tin nhắn (cũ -> mới).
+ * @param before id của tin CŨ NHẤT đang có; bỏ trống thì lấy các tin mới nhất.
+ */
 export const getMessages = async (
   conversationId: string,
-): Promise<ApiMessage[]> => {
-  const response = await api.get<ApiMessage[]>(
+  before?: string,
+): Promise<ApiMessagePage> => {
+  const response = await api.get<ApiMessagePage>(
     `/messages/conversation/${conversationId}`,
+    { params: { before, limit: MESSAGE_PAGE_SIZE } },
   );
   return response.data;
 };

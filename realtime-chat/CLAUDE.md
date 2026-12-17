@@ -45,6 +45,7 @@ Quy ước:
 - Dữ liệu API là entity nguyên dạng của backend: id ở `id`, cột trống là `null`, `senderId` là chuỗi id, người đã đọc nằm ở `reads: [{ userId }]`. Việc đổi sang kiểu của UI (`readBy`, bỏ `null`...) nằm trong `lib/chat-mappers.ts`.
 - Token lưu trong localStorage khoá `auth-store` (zustand persist). `lib/axios.ts` đọc từ đó để gắn header `Authorization`, và gặp 401 thì chuyển về `/login`.
 - Tên sự kiện socket nằm trong `SOCKET_EVENTS` (`services/socket.service.ts`) và phải khớp `@SubscribeMessage` / `emit` ở `chat.gateway.ts` bên backend. Đổi một bên thì đổi cả bên kia.
+- Lịch sử tin nhắn được tải theo trang (`getMessages` trả `{ messages, hasMore }`, `MESSAGE_PAGE_SIZE = 30`). Trang mới nhất do `useChatData` tải, các trang cũ hơn do `useOlderMessages` tải khi cuộn lên đầu, dùng id tin cũ nhất đang hiện làm mốc `before`.
 - Server tự gửi `presence:list` mỗi lần socket kết nối (kể cả nối lại), client không cần hỏi.
 - Backend dùng MySQL, id là UUID dạng chuỗi.
 

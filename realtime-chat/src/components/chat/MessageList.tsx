@@ -1,12 +1,13 @@
 "use client";
 
 import { differenceInMinutes, format, isToday, isYesterday } from "date-fns";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { ChatAvatar } from "./ChatAvatar";
 import { MessageRow } from "./MessageRow";
 import { Button } from "@/components/ui/button";
+import { useOlderMessages } from "@/hooks/useOlderMessages";
 import { useAuthStore } from "@/stores/auth.store";
 import { useChatStore } from "@/stores/chat.store";
 import type { Message } from "@/types/chat";
@@ -90,25 +91,73 @@ function ConversationIntro({ name, avatar }: { name: string; avatar?: string }) 
   );
 }
 
+/**
+ * Ô cố định ở đầu danh sách khi còn tin cũ để tải. Luôn cao bằng nhau dù đang tải, lỗi
+ * hay rảnh, nếu không mỗi lần đổi trạng thái danh sách sẽ nhảy lên nhảy xuống.
+ */
+function OlderMessagesSlot({
+  loading,
+  error,
+  onRetry,
+}: {
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex h-12 items-center justify-center text-sm text-muted">
+      {loading ? (
+        <span role="status" className="flex items-center gap-2">
+          <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+          Loading older messages…
+        </span>
+      ) : error ? (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Couldn’t load older messages. Try again
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 export function MessageList({ onEdit, onDelete }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const lastCountRef = useRef(0);
+  const firstIdRef = useRef<string | undefined>(undefined);
+  const lastIdRef = useRef<string | undefined>(undefined);
 
   const messages = useChatStore((state) => state.messages);
   const loading = useChatStore((state) => state.messagesLoading);
   const error = useChatStore((state) => state.messagesError);
   const retryMessages = useChatStore((state) => state.retryMessages);
   const conversation = useChatStore((state) => state.activeConversation());
+  const hasMore = useChatStore((state) => state.hasMoreMessages);
+  const loadingOlder = useChatStore((state) => state.loadingOlder);
+  const olderError = useChatStore((state) => state.olderError);
   const currentUser = useAuthStore((state) => state.user);
+  const { loadOlder, loadIfNearTop } = useOlderMessages(scrollRef);
 
   // Có tin mới thì cuộn xuống cuối, trừ khi người dùng đang cuộn lên đọc tin cũ.
   useEffect(() => {
     const isFirstLoad = lastCountRef.current === 0;
+    const firstMessage = messages[0];
     const lastMessage = messages[messages.length - 1];
     const sentByMe = lastMessage?.senderId === currentUser?.id;
+
+    // Tin cũ vừa được chèn lên đầu (đầu đổi, cuối giữ nguyên): không được kéo người dùng
+    // xuống đáy, vị trí cuộn do useOlderMessages lo.
+    const isPrepend =
+      !isFirstLoad &&
+      firstMessage?.id !== firstIdRef.current &&
+      lastMessage?.id === lastIdRef.current;
+
     lastCountRef.current = messages.length;
+    firstIdRef.current = firstMessage?.id;
+    lastIdRef.current = lastMessage?.id;
+
+    if (isPrepend) return;
 
     if (!isFirstLoad && !stickRef.current && !sentByMe) return;
 
@@ -124,6 +173,8 @@ export function MessageList({ onEdit, onDelete }: MessageListProps) {
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
+
+    loadIfNearTop();
 
     stickRef.current =
       element.scrollHeight - element.scrollTop - element.clientHeight <
@@ -146,7 +197,15 @@ export function MessageList({ onEdit, onDelete }: MessageListProps) {
       onScroll={handleScroll}
       className="pane-scroll min-h-0 flex-1"
     >
-      <ConversationIntro name={other.name} avatar={other.avatar} />
+      {hasMore ? (
+        <OlderMessagesSlot
+          loading={loadingOlder}
+          error={olderError}
+          onRetry={() => void loadOlder()}
+        />
+      ) : (
+        <ConversationIntro name={other.name} avatar={other.avatar} />
+      )}
 
       {loading ? (
         <MessageSkeleton />

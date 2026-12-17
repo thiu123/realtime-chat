@@ -28,6 +28,12 @@ interface ChatState {
   messagesError: boolean;
   /** Tăng lên mỗi lần bấm "Try again" để hook tải lại tin nhắn. */
   messagesReloadKey: number;
+  /** Phía trước tin cũ nhất đang hiện còn tin cũ hơn trên server hay không. */
+  hasMoreMessages: boolean;
+  /** Đang tải thêm tin cũ (khi cuộn lên đầu). */
+  loadingOlder: boolean;
+  /** Tải thêm tin cũ thất bại, giao diện hiện nút thử lại. */
+  olderError: boolean;
 }
 
 interface ChatActions {
@@ -41,7 +47,14 @@ interface ChatActions {
   setMessagesStatus: (status: { loading: boolean; error: boolean }) => void;
   retryMessages: () => void;
 
-  setMessages: (messages: Message[]) => void;
+  setMessages: (messages: Message[], hasMore: boolean) => void;
+  /** Ghép một trang tin cũ vào ĐẦU danh sách. Bỏ qua nếu người dùng đã đổi sang đoạn chat khác. */
+  prependMessages: (
+    conversationId: string,
+    messages: Message[],
+    hasMore: boolean,
+  ) => void;
+  setOlderStatus: (status: { loading: boolean; error: boolean }) => void;
   addMessage: (message: Message) => void;
   updateMessageContent: (messageId: string, content: string) => void;
   removeMessage: (messageId: string) => void;
@@ -76,6 +89,9 @@ const initialState: ChatState = {
   messagesLoading: false,
   messagesError: false,
   messagesReloadKey: 0,
+  hasMoreMessages: false,
+  loadingOlder: false,
+  olderError: false,
 };
 
 /** Gắn lại trạng thái online đã nhớ vào người kia của một cuộc trò chuyện. */
@@ -154,7 +170,14 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       activeConversationId: conversationId,
       // Đổi sang đoạn chat khác thì bỏ tin nhắn cũ ngay, tránh hiện nhầm lịch sử của người trước.
       ...(conversationId !== state.activeConversationId
-        ? { messages: [], messagesLoading: true, messagesError: false }
+        ? {
+            messages: [],
+            messagesLoading: true,
+            messagesError: false,
+            hasMoreMessages: false,
+            loadingOlder: false,
+            olderError: false,
+          }
         : {}),
       // Mở cuộc trò chuyện nào thì xoá luôn số tin chưa đọc của nó.
       conversations: clearUnread(state.conversations, conversationId),
@@ -172,7 +195,30 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       messagesReloadKey: state.messagesReloadKey + 1,
     })),
 
-  setMessages: (messages) => set({ messages }),
+  setMessages: (messages, hasMore) =>
+    set({ messages, hasMoreMessages: hasMore }),
+
+  prependMessages: (conversationId, messages, hasMore) =>
+    set((state) => {
+      // Request cũ về muộn sau khi người dùng đã sang đoạn chat khác: bỏ đi.
+      if (conversationId !== state.activeConversationId) return state;
+
+      // Phòng khi một tin vừa đến qua socket đã nằm sẵn trong danh sách.
+      const existing = new Set(state.messages.map((message) => message.id));
+      const older = messages.filter((message) => !existing.has(message.id));
+
+      // Tắt luôn trạng thái "đang tải" trong CÙNG một lần set: nếu tách ra, chiều cao danh sách
+      // đổi thêm một lần nữa và vị trí cuộn vừa giữ xong sẽ bị lệch.
+      return {
+        messages: [...older, ...state.messages],
+        hasMoreMessages: hasMore,
+        loadingOlder: false,
+        olderError: false,
+      };
+    }),
+
+  setOlderStatus: ({ loading, error }) =>
+    set({ loadingOlder: loading, olderError: error }),
 
   addMessage: (message) =>
     set((state) => {

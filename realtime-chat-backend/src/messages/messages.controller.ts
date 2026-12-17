@@ -5,12 +5,14 @@ import {
   Get,
   Param,
   Patch,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { User } from '../users/entities/user.entity';
+import { FindMessagesQueryDto } from './dto/find-messages-query.dto';
 import { UpdateMessageDto } from './dto/update-message.dto';
 import { MessagesService } from './messages.service';
 
@@ -26,14 +28,18 @@ export class MessagesController {
   constructor(private readonly messagesService: MessagesService) {}
 
   /**
-   * GET /api/messages/conversation/:conversationId
+   * GET /api/messages/conversation/:conversationId?before=<messageId>&limit=30
+   * Trả về { messages, hasMore }, xem MessagesService.findByConversation.
    *
    * Route này phải khai báo TRƯỚC @Get(':id'), nếu không NestJS sẽ hiểu
    * "conversation" chính là giá trị của :id.
    */
   @Get('conversation/:conversationId')
-  findByConversation(@Param('conversationId') conversationId: string) {
-    return this.messagesService.findByConversation(conversationId);
+  findByConversation(
+    @Param('conversationId') conversationId: string,
+    @Query() query: FindMessagesQueryDto,
+  ) {
+    return this.messagesService.findByConversation(conversationId, query);
   }
 
   /** GET /api/messages/:id */

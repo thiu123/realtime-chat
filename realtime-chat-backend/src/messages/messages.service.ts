@@ -5,9 +5,13 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { isUUID } from 'class-validator';
-import { Not, Repository } from 'typeorm';
+import { FindOptionsWhere, LessThan, Not, Repository } from 'typeorm';
 
 import { CreateMessageDto } from './dto/create-message.dto';
+import {
+  DEFAULT_MESSAGE_PAGE_SIZE,
+  FindMessagesQueryDto,
+} from './dto/find-messages-query.dto';
 import { MessageRead } from './entities/message-read.entity';
 import { Message, MessageType } from './entities/message.entity';
 
@@ -54,17 +58,65 @@ export class MessagesService {
     return this.findOne(message.id);
   }
 
-  /** Toàn bộ tin nhắn của một cuộc trò chuyện, sắp xếp từ cũ đến mới. */
-  findByConversation(conversationId: string) {
+  /**
+   * Một "trang" tin nhắn của cuộc trò chuyện, kiểu cuộn vô hạn của Slack.
+   *
+   * - Không có `before`: trả `limit` tin MỚI NHẤT.
+   * - Có `before` (id của tin cũ nhất client đang có): trả `limit` tin ngay phía trước nó.
+   *
+   * Kết quả luôn xếp từ cũ đến mới để client ghép thẳng vào đầu danh sách.
+   * `hasMore` cho biết phía trước còn tin cũ hơn nữa hay không.
+   */
+  async findByConversation(
+    conversationId: string,
+    { before, limit = DEFAULT_MESSAGE_PAGE_SIZE }: FindMessagesQueryDto = {},
+  ) {
     if (!isUUID(conversationId)) {
-      return [];
+      return { messages: [] as Message[], hasMore: false };
     }
 
-    return this.messageRepository.find({
-      where: { conversationId },
+    // Điều kiện "cũ hơn tin `before`". Mặc định là mọi tin của cuộc trò chuyện.
+    let where: FindOptionsWhere<Message> | FindOptionsWhere<Message>[] = {
+      conversationId,
+    };
+
+    if (before) {
+      const cursor = await this.messageRepository.findOne({
+        where: { id: before, conversationId },
+      });
+
+      // Tin mốc đã bị xoá (hoặc không thuộc cuộc trò chuyện này) thì không có chỗ để tính tiếp.
+      if (!cursor) {
+        throw new NotFoundException('Không tìm thấy tin nhắn mốc');
+      }
+
+      // Hai tin có thể trùng đúng từng mili-giây, nên khi bằng nhau thì so tiếp theo id.
+      // Mảng trong `where` nghĩa là OR: (createdAt < mốc) HOẶC (createdAt = mốc VÀ id < id mốc).
+      where = [
+        { conversationId, createdAt: LessThan(cursor.createdAt) },
+        {
+          conversationId,
+          createdAt: cursor.createdAt,
+          id: LessThan(cursor.id),
+        },
+      ];
+    }
+
+    // Lấy dư 1 tin: nếu có đủ limit + 1 tin thì chắc chắn còn tin cũ hơn, khỏi cần đếm riêng.
+    // Phải xếp MỚI -> CŨ ở đây thì `take` mới cắt đúng các tin gần mốc nhất.
+    const rows = await this.messageRepository.find({
+      where,
       relations: WITH_SENDER_AND_READS,
-      order: { createdAt: 'ASC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      take: limit + 1,
     });
+
+    const hasMore = rows.length > limit;
+
+    // Bỏ tin dư, rồi đảo lại thành cũ -> mới.
+    const messages = rows.slice(0, limit).reverse();
+
+    return { messages, hasMore };
   }
 
   /** Lấy một tin nhắn, ném lỗi 404 nếu không tồn tại. */

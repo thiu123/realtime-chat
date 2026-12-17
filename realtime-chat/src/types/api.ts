@@ -40,6 +40,12 @@ export interface ApiMessage {
   updatedAt: string;
 }
 
+/** Một trang tin nhắn (cũ -> mới) kèm cờ cho biết phía trước còn tin cũ hơn không. */
+export interface ApiMessagePage {
+  messages: ApiMessage[];
+  hasMore: boolean;
+}
+
 export interface ApiConversation {
   id: string;
   participants: ApiUser[];

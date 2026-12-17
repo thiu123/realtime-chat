@@ -81,10 +81,11 @@ export function useChatData() {
       store.setMessagesStatus({ loading: true, error: false });
 
       try {
-        const messages = await getMessages(activeConversationId);
+        // Chỉ tải trang mới nhất; các tin cũ hơn do useOlderMessages tải khi cuộn lên.
+        const { messages, hasMore } = await getMessages(activeConversationId);
         if (cancelled) return;
 
-        store.setMessages(messages.map(toUIMessage));
+        store.setMessages(messages.map(toUIMessage), hasMore);
         store.setMessagesStatus({ loading: false, error: false });
 
         // Mở ra là coi như đã đọc.
