@@ -6,8 +6,9 @@
 @import "tw-animate-css";
 @import "./tokens.css";
 @import "./base.css" layer(base);
+@import "./dark.css";
 
-/* Nothing in the app sets .dark any more; keeping the variant stops OS dark mode from switching the shadcn dark: utilities on. */
+/* .dark is set on <html> by ThemeSync (lib/theme.ts). Colours for it live in dark.css; this variant makes the shadcn dark: utilities follow the same class, not the OS setting. */
 @custom-variant dark (&:is(.dark *));
 
 /* Names the shadcn primitives (checkbox, label, separator, dialog) still ask for, mapped onto the Coral tokens. */

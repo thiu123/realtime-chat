@@ -3,23 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-
-interface MessageEditorProps {
-  initialContent: string;
-  onSave: (content: string) => void;
-  onCancel: () => void;
-}
+import { editMessage } from "@/hooks/useChatActions";
+import { useChatStore } from "@/stores/chat.store";
+import type { Message } from "@/types/chat";
 
 /**
  * Ô sửa tin nhắn tại chỗ.
  * Enter = lưu, Shift+Enter = xuống dòng, Esc = huỷ.
  */
-export function MessageEditor({
-  initialContent,
-  onSave,
-  onCancel,
-}: MessageEditorProps) {
+export function MessageEditor({ message }: { message: Message }) {
+  const initialContent = message.content ?? "";
   const [content, setContent] = useState(initialContent);
+  const setEditingMessageId = useChatStore(
+    (state) => state.setEditingMessageId,
+  );
+  const onCancel = () => setEditingMessageId(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Tự focus và đưa con trỏ về cuối khi vừa mở ô sửa.
@@ -34,9 +32,10 @@ export function MessageEditor({
   const trimmed = content.trim();
   const canSave = trimmed.length > 0 && trimmed !== initialContent;
 
+  // Lưu thì chỉ gửi lên server rồi đóng ô sửa; nội dung mới hiện ra khi nhận `messageUpdated`.
   const handleSave = () => {
-    if (canSave) onSave(trimmed);
-    else onCancel();
+    if (canSave) editMessage(message.id, trimmed);
+    onCancel();
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {

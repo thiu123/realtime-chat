@@ -32,7 +32,7 @@ export default function LoginPage() {
 
     try {
       const data = await login({ email, password });
-      setAuth(data.user, data.access_token);
+      setAuth(data.user, data.access_token, data.refresh_token);
       router.replace("/");
     } catch (caught) {
       setError(getErrorMessage(caught, "Đăng nhập thất bại. Thử lại nhé!"));

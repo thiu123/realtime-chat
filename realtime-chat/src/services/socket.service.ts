@@ -1,6 +1,10 @@
 import { io, Socket } from "socket.io-client";
 
-import type { ApiMessage, MessageType } from "@/types/api";
+import type {
+  ApiMessage,
+  ApiMessageReaction,
+  MessageType,
+} from "@/types/api";
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL;
 
@@ -14,8 +18,11 @@ export const SOCKET_EVENTS = {
   sendMessage: "sendMessage",
   updateMessage: "updateMessage",
   deleteMessage: "deleteMessage",
+  toggleReaction: "toggleReaction",
   typing: "typing",
   markAsRead: "markAsRead",
+  markAsUnread: "markAsUnread",
+  pinMessage: "pinMessage",
   updateStatus: "updateStatus",
 
   // Server -> Client
@@ -24,8 +31,10 @@ export const SOCKET_EVENTS = {
   newMessage: "newMessage",
   messageUpdated: "messageUpdated",
   messageDeleted: "messageDeleted",
+  reactionUpdated: "reactionUpdated",
   userTyping: "userTyping",
   messagesRead: "messagesRead",
+  messagesUnread: "messagesUnread",
   userStatusUpdate: "userStatusUpdate",
 } as const;
 
@@ -36,8 +45,16 @@ interface ServerEventPayloads {
   newMessage: ApiMessage;
   messageUpdated: ApiMessage;
   messageDeleted: { messageId: string };
+  /** Luôn kèm TOÀN BỘ reaction hiện có của tin nhắn (không phải phần vừa thay đổi). */
+  reactionUpdated: {
+    conversationId: string;
+    messageId: string;
+    reactions: ApiMessageReaction[];
+  };
   userTyping: { conversationId: string; userId: string; isTyping: boolean };
   messagesRead: { conversationId: string; userId: string; messageIds: string[] };
+  /** `userId` vừa đánh dấu chưa đọc các tin này. Gửi tới mọi tab của cả hai người trong đoạn chat. */
+  messagesUnread: { conversationId: string; userId: string; messageIds: string[] };
   userStatusUpdate: { userId: string; statusEmoji: string; statusText: string };
 }
 
@@ -57,14 +74,35 @@ class ChatSocket {
    *
    * Token đi kèm ngay trong handshake: server xác thực một lần lúc kết nối rồi
    * nhớ userId cho cả phiên, nên các emit bên dưới không cần gửi id nữa.
+   *
+   * Nhận HÀM lấy token thay vì chuỗi token: access token chỉ sống 15 phút và được làm mới ngầm,
+   * mà socket tự nối lại sau khi rớt mạng. Nếu truyền chuỗi, lần nối lại sẽ gửi token cũ đã hết hạn.
+   * Socket.IO gọi hàm này mỗi lần bắt tay, nên lúc nào cũng lấy được token mới nhất.
    */
-  connect(token: string) {
+  connect(getToken: () => string | null) {
     if (this.socket) return;
 
     this.socket = io(SOCKET_URL, {
       transports: ["websocket"],
-      auth: { token },
+      auth: (callback) => callback({ token: getToken() ?? "" }),
     });
+  }
+
+  /**
+   * Nối lại bằng tay. Dùng sau khi làm mới token: server từ chối bắt tay thì Socket.IO không tự thử
+   * lại (vì nó không phải lỗi mạng), nên phải gọi connect() lần nữa.
+   */
+  reconnect() {
+    this.socket?.connect();
+  }
+
+  /** Lắng nghe lúc kết nối thành công (kể cả nối lại). */
+  onConnect(handler: () => void) {
+    this.socket?.on("connect", handler);
+
+    return () => {
+      this.socket?.off("connect", handler);
+    };
   }
 
   disconnect() {
@@ -115,13 +153,43 @@ class ChatSocket {
     this.emit(SOCKET_EVENTS.joinConversation, { conversationId });
   }
 
+  /**
+   * Gửi tin nhắn và CHỜ server trả lời, để biết tin có được lưu không (ví dụ bị từ chối vì đã chặn
+   * nhau). Từ chối thì Promise bị reject kèm câu báo lỗi của server. Tin mới hiện lên qua sự kiện
+   * `newMessage`, không phải qua kết quả của hàm này.
+   *
+   * Ảnh: gửi `imageUrl` là đường dẫn trả về từ POST /uploads (không gửi base64 nữa).
+   * File: `type = "file"` kèm `fileUrl`, `fileName`, `fileSize`.
+   */
   sendMessage(payload: {
     conversationId: string;
     content: string;
     type: MessageType;
     imageUrl?: string;
+    fileUrl?: string;
+    fileName?: string;
+    fileSize?: number;
   }) {
-    this.emit(SOCKET_EVENTS.sendMessage, payload);
+    return this.request<{ message?: ApiMessage }>(
+      SOCKET_EVENTS.sendMessage,
+      payload,
+    );
+  }
+
+  /** Ghim hoặc bỏ ghim một tin. Kết quả về qua sự kiện `messageUpdated` (có `pinnedAt`). */
+  pinMessage(payload: { messageId: string; pinned: boolean }) {
+    return this.request(SOCKET_EVENTS.pinMessage, payload);
+  }
+
+  /**
+   * Đánh dấu chưa đọc từ một tin của người kia trở xuống. Giao diện đổi khi nhận `messagesUnread`
+   * (server gửi cả cho người vừa bấm).
+   */
+  markAsUnread(payload: { messageId: string }) {
+    return this.request<{ messageIds: string[] }>(
+      SOCKET_EVENTS.markAsUnread,
+      payload,
+    );
   }
 
   updateMessage(payload: { messageId: string; content: string }) {
@@ -130,6 +198,11 @@ class ChatSocket {
 
   deleteMessage(payload: { messageId: string }) {
     this.emit(SOCKET_EVENTS.deleteMessage, payload);
+  }
+
+  /** Thả emoji vào tin nhắn, hoặc gỡ nếu mình đã thả rồi. Kết quả về qua sự kiện reactionUpdated. */
+  toggleReaction(payload: { messageId: string; emoji: string }) {
+    this.emit(SOCKET_EVENTS.toggleReaction, payload);
   }
 
   setTyping(payload: { conversationId: string; isTyping: boolean }) {
@@ -169,6 +242,41 @@ class ChatSocket {
               reject(new Error(response?.message ?? "Could not save the status"));
             } else {
               resolve();
+            }
+          },
+        );
+    });
+  }
+
+  /**
+   * Gửi một sự kiện và chờ phản hồi (ack) của server. Server trả `{ status: "error", message }`
+   * thì reject với đúng câu đó; quá 5 giây không thấy trả lời cũng reject.
+   */
+  private request<Response extends object = object>(
+    event: string,
+    payload: unknown,
+  ) {
+    return new Promise<Response>((resolve, reject) => {
+      if (!this.socket) {
+        reject(new Error("Not connected to the server"));
+        return;
+      }
+
+      this.socket
+        .timeout(5000)
+        .emit(
+          event,
+          payload,
+          (
+            error: Error | null,
+            response?: { status?: string; message?: string },
+          ) => {
+            if (error) {
+              reject(new Error("The server did not respond"));
+            } else if (response?.status === "error") {
+              reject(new Error(response.message ?? "Something went wrong"));
+            } else {
+              resolve((response ?? {}) as Response);
             }
           },
         );

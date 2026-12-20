@@ -1,13 +1,16 @@
 "use client";
 
-import { ChevronDown, Inbox, Plus, Search } from "lucide-react";
+import { Bookmark, ChevronDown, Inbox, Plus, Search } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { ContactsModal } from "./ContactsModal";
 import { ConversationItem } from "./ConversationItem";
-import { useStartChat } from "@/hooks/useStartChat";
+import { MessageSearchResults } from "./MessageSearchResults";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/stores/chat.store";
+import { useNotificationStore } from "@/stores/notification.store";
+import { useSavedStore } from "@/stores/saved.store";
+import { useUiStore } from "@/stores/ui.store";
 import type { Conversation } from "@/types/chat";
 
 /** Lọc theo ô tìm kiếm ở thanh trên + chế độ chỉ xem tin chưa đọc. */
@@ -65,39 +68,29 @@ function Section({ title, action, children }: SectionProps) {
   );
 }
 
-interface AppSidebarProps {
-  /** Gọi sau khi chọn một cuộc trò chuyện (màn hình nhỏ dùng để đóng sidebar). */
-  onConversationOpen?: () => void;
-}
-
-/** Cột trái: mục Unreads, Channels (chưa có) và Direct messages. */
-export function AppSidebar({ onConversationOpen }: AppSidebarProps) {
+/** Cột trái: mục Unreads, Saved items, Channels (chưa có), Direct messages và (khi đang tìm) Messages. */
+export function AppSidebar() {
   const [unreadOnly, setUnreadOnly] = useState(false);
 
   const conversations = useChatStore((state) => state.conversations);
   const keyword = useChatStore((state) => state.searchKeyword);
-  const activeConversationId = useChatStore(
-    (state) => state.activeConversationId,
-  );
-  const setActiveConversationId = useChatStore(
-    (state) => state.setActiveConversationId,
-  );
+  const savedCount = useSavedStore((state) => state.items.length);
+  const setSavedDialogOpen = useUiStore((state) => state.setSavedDialogOpen);
 
   const visibleConversations = useMemo(
     () => filterConversations(conversations, keyword, unreadOnly),
     [conversations, keyword, unreadOnly],
   );
 
+  // Đoạn chat đã tắt thông báo không tính vào số trên nút Unreads (khớp với số trên tiêu đề tab),
+  // nhưng vẫn hiện trong danh sách khi bấm Unreads để không bỏ sót tin.
+  const mutedConversations = useNotificationStore(
+    (state) => state.mutedConversations,
+  );
   const unreadCount = conversations.filter(
-    (conversation) => conversation.unreadCount > 0,
+    (conversation) =>
+      conversation.unreadCount > 0 && !mutedConversations[conversation.id],
   ).length;
-
-  const openConversation = (conversationId: string) => {
-    setActiveConversationId(conversationId);
-    onConversationOpen?.();
-  };
-
-  const handleStartChat = useStartChat(onConversationOpen);
 
   const emptyMessage = (() => {
     if (conversations.length === 0) return "No direct messages yet.";
@@ -132,6 +125,16 @@ export function AppSidebar({ onConversationOpen }: AppSidebarProps) {
           )}
         </button>
 
+        <button
+          type="button"
+          onClick={() => setSavedDialogOpen(true)}
+          className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-board-muted transition-colors duration-[var(--dur-micro)] hover:bg-board-2 hover:text-board-type focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [@media(pointer:coarse)]:h-11"
+        >
+          <Bookmark aria-hidden="true" className="size-4" />
+          <span className="flex-1 text-left">Saved items</span>
+          {savedCount > 0 && <span className="fig text-xs">{savedCount}</span>}
+        </button>
+
         <Section
           title="Channels"
           action={
@@ -151,41 +154,41 @@ export function AppSidebar({ onConversationOpen }: AppSidebarProps) {
           </p>
         </Section>
 
-        <Section title="Direct messages" action={<ContactsModal onSelectUser={handleStartChat} />}>
+        <Section title="Direct messages" action={<ContactsModal />}>
           {visibleConversations.length === 0 ? (
             <div className="space-y-2 px-2 py-1">
               <p className="text-sm text-board-muted">
                 {emptyMessage}
               </p>
               {conversations.length === 0 && (
-                <ContactsModal
-                  onSelectUser={handleStartChat}
-                  trigger={
-                    <button
-                      type="button"
-                      className="flex h-8 cursor-pointer items-center gap-2 rounded-md bg-board-2 px-3 text-sm font-medium text-board-type transition-colors duration-[var(--dur-micro)] hover:bg-board-3 focus-visible:outline-2 focus-visible:outline-accent"
-                    >
-                      <Search aria-hidden="true" className="size-4" />
-                      Find someone to message
-                    </button>
-                  }
-                />
+                <ContactsModal>
+                  <button
+                    type="button"
+                    className="flex h-8 cursor-pointer items-center gap-2 rounded-md bg-board-2 px-3 text-sm font-medium text-board-type transition-colors duration-[var(--dur-micro)] hover:bg-board-3 focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <Search aria-hidden="true" className="size-4" />
+                    Find someone to message
+                  </button>
+                </ContactsModal>
               )}
             </div>
           ) : (
             <ul className="space-y-0.5">
               {visibleConversations.map((conversation) => (
                 <li key={conversation.id}>
-                  <ConversationItem
-                    conversation={conversation}
-                    isActive={conversation.id === activeConversationId}
-                    onClick={() => openConversation(conversation.id)}
-                  />
+                  <ConversationItem conversation={conversation} />
                 </li>
               ))}
             </ul>
           )}
         </Section>
+
+        {/* Đang tìm kiếm: ngoài việc lọc tên người ở trên, còn tìm trong nội dung tin nhắn. */}
+        {keyword.trim() && (
+          <Section title="Messages">
+            <MessageSearchResults />
+          </Section>
+        )}
       </div>
     </nav>
   );

@@ -19,21 +19,19 @@ import { STATUS_PRESETS } from "@/lib/emojis";
 import { formatStatus } from "@/lib/utils";
 import { chatSocket } from "@/services/socket.service";
 import { useAuthStore } from "@/stores/auth.store";
+import { useUiStore } from "@/stores/ui.store";
 
 /** Khớp với độ dài cột trong database (status_text). */
 const MAX_STATUS_LENGTH = 100;
-
-interface StatusDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
 
 /**
  * Phần form nằm riêng một component: Radix chỉ gắn nội dung hộp thoại khi đang mở,
  * nên mỗi lần mở lại form tự nạp trạng thái hiện tại, không cần useEffect để reset.
  */
-function StatusForm({ onDone }: { onDone: () => void }) {
+function StatusForm() {
   const user = useAuthStore((state) => state.user);
+  const setStatusDialogOpen = useUiStore((state) => state.setStatusDialogOpen);
+  const onDone = () => setStatusDialogOpen(false);
   const updateStatus = useAuthStore((state) => state.updateStatus);
 
   const [emoji, setEmoji] = useState(user?.statusEmoji ?? "");
@@ -140,8 +138,14 @@ function StatusForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Hộp thoại đặt trạng thái cá nhân (emoji + dòng chữ), mở từ menu ảnh đại diện. */
-export function StatusDialog({ open, onOpenChange }: StatusDialogProps) {
+/**
+ * Hộp thoại đặt trạng thái cá nhân (emoji + dòng chữ), mở từ menu ảnh đại diện.
+ * Mở/đóng qua `statusDialogOpen` ở ui.store.
+ */
+export function StatusDialog() {
+  const open = useUiStore((state) => state.statusDialogOpen);
+  const onOpenChange = useUiStore((state) => state.setStatusDialogOpen);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -152,7 +156,7 @@ export function StatusDialog({ open, onOpenChange }: StatusDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <StatusForm onDone={() => onOpenChange(false)} />
+        <StatusForm />
       </DialogContent>
     </Dialog>
   );

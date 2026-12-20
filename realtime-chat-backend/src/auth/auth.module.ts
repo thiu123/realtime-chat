@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { UsersModule } from '../users/users.module';
 import {
@@ -14,12 +15,14 @@ import {
 } from './auth.constants';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { RefreshToken } from './entities/refresh-token.entity';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
   imports: [
     UsersModule, // để dùng UsersService
     PassportModule,
+    TypeOrmModule.forFeature([RefreshToken]),
 
     // Giới hạn số lần gọi mỗi IP để chặn dò mật khẩu (brute force).
     // Chỉ áp dụng cho route nào gắn ThrottlerGuard (signup, login), xem AuthController.

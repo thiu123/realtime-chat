@@ -5,22 +5,20 @@ import { useEffect, useRef } from "react";
 
 import { CurrentUserMenu } from "./CurrentUserMenu";
 import { useChatStore } from "@/stores/chat.store";
-
-interface TopBarProps {
-  /** Bấm nút menu (chỉ có trên màn hình nhỏ) để mở danh sách chat. */
-  onMenuClick: () => void;
-  /** Gọi khi ô tìm kiếm được focus, để màn hình nhỏ chuyển sang danh sách chat. */
-  onSearchFocus: () => void;
-}
+import { useUiStore } from "@/stores/ui.store";
 
 /**
  * Thanh trên cùng: tên ứng dụng, ô tìm kiếm ở giữa và menu tài khoản.
  * Ctrl+K hoặc ⌘K đưa con trỏ vào ô tìm kiếm.
  */
-export function TopBar({ onMenuClick, onSearchFocus }: TopBarProps) {
+export function TopBar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const keyword = useChatStore((state) => state.searchKeyword);
   const setKeyword = useChatStore((state) => state.setSearchKeyword);
+  // Màn hình nhỏ chỉ hiện một cột: nút menu bật/tắt danh sách chat, còn focus vào ô tìm kiếm
+  // thì chuyển sang danh sách chat để thấy kết quả lọc.
+  const toggleMobileList = useUiStore((state) => state.toggleMobileList);
+  const setMobileListOpen = useUiStore((state) => state.setMobileListOpen);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -39,7 +37,7 @@ export function TopBar({ onMenuClick, onSearchFocus }: TopBarProps) {
       <div className="flex items-center gap-1 lg:w-56">
         <button
           type="button"
-          onClick={onMenuClick}
+          onClick={toggleMobileList}
           aria-label="Open conversations"
           className="flex size-9 cursor-pointer items-center justify-center rounded-md text-board-muted transition-colors duration-[var(--dur-micro)] hover:bg-board-2 hover:text-board-type focus-visible:outline-2 focus-visible:outline-accent lg:hidden"
         >
@@ -64,10 +62,12 @@ export function TopBar({ onMenuClick, onSearchFocus }: TopBarProps) {
           type="search"
           name="conversation-search"
           autoComplete="off"
-          aria-label="Search direct messages"
-          placeholder="Search direct messages"
+          aria-label="Search messages and people"
+          aria-keyshortcuts="Control+K Meta+K"
+          // Ghi phím tắt ngay trong gợi ý, không thì người dùng không biết là có.
+          placeholder="Search messages and people (Ctrl+K)"
           value={keyword}
-          onFocus={onSearchFocus}
+          onFocus={() => setMobileListOpen(true)}
           onChange={(event) => setKeyword(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape") {

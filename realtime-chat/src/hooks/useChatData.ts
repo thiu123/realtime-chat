@@ -2,20 +2,32 @@
 
 import { useEffect } from "react";
 
-import { toUIConversation, toUIMessage } from "@/lib/chat-mappers";
 import {
+  toMessageSnippet,
+  toSavedItem,
+  toUIConversation,
+  toUIMessage,
+  toUIUser,
+} from "@/lib/chat-mappers";
+import {
+  getBlockedUsers,
+  getBookmarks,
   getConversations,
   getMessages,
+  getPinnedMessages,
   getUsers,
 } from "@/services/chat.service";
 import { chatSocket } from "@/services/socket.service";
 import { useAuthStore } from "@/stores/auth.store";
 import { useChatStore } from "@/stores/chat.store";
+import { useModerationStore } from "@/stores/moderation.store";
+import { useSavedStore } from "@/stores/saved.store";
 
 /**
  * Nạp dữ liệu từ REST API vào chat store:
- * 1. Lần đầu vào trang: danh sách người dùng + danh sách cuộc trò chuyện.
- * 2. Mỗi khi đổi cuộc trò chuyện: lịch sử tin nhắn của cuộc đó.
+ * 1. Lần đầu vào trang: danh sách người dùng + danh sách cuộc trò chuyện, cùng tin đã lưu và
+ *    danh sách người đã chặn (hai thứ này lỗi thì chat vẫn dùng được).
+ * 2. Mỗi khi đổi cuộc trò chuyện: lịch sử tin nhắn và tin đã ghim của cuộc đó.
  *
  * Phần realtime (tin nhắn mới, online/offline) nằm ở `useChatSocket`.
  */
@@ -40,7 +52,7 @@ export function useChatData() {
 
         const [users, conversations] = await Promise.all([
           getUsers(),
-          getConversations(currentUserId),
+          getConversations(),
         ]);
 
         // Bỏ chính mình ra khỏi danh sách người có thể nhắn tin.
@@ -63,6 +75,41 @@ export function useChatData() {
     };
 
     void loadInitialData();
+  }, [hasHydrated, currentUserId]);
+
+  // 1b. Tin đã lưu và người đã chặn: phụ, nên tải riêng và không chặn màn hình chat.
+  useEffect(() => {
+    if (!hasHydrated || !currentUserId) return;
+
+    let cancelled = false;
+
+    const loadExtras = async () => {
+      const [bookmarks, blocked] = await Promise.allSettled([
+        getBookmarks(),
+        getBlockedUsers(),
+      ]);
+      if (cancelled) return;
+
+      if (bookmarks.status === "fulfilled") {
+        useSavedStore.getState().setItems(bookmarks.value.map(toSavedItem));
+      } else {
+        console.error("Không tải được tin đã lưu:", bookmarks.reason);
+      }
+
+      if (blocked.status === "fulfilled") {
+        useModerationStore
+          .getState()
+          .setBlockedUsers(blocked.value.map(toUIUser));
+      } else {
+        console.error("Không tải được danh sách đã chặn:", blocked.reason);
+      }
+    };
+
+    void loadExtras();
+
+    return () => {
+      cancelled = true;
+    };
   }, [hasHydrated, currentUserId]);
 
   // 2. Tải tin nhắn mỗi khi người dùng mở một cuộc trò chuyện.
@@ -105,4 +152,29 @@ export function useChatData() {
       cancelled = true;
     };
   }, [activeConversationId, currentUserId, messagesReloadKey]);
+
+  // 3. Tin đã ghim của đoạn chat đang mở. Tải riêng với lịch sử tin: danh sách ghim có thể gồm tin
+  // rất cũ mà trang tin mới nhất không có. Sau đó luôn đồng bộ qua `messageUpdated`.
+  useEffect(() => {
+    if (!activeConversationId || !currentUserId) return;
+
+    let cancelled = false;
+
+    const loadPinned = async () => {
+      try {
+        const pinned = await getPinnedMessages(activeConversationId);
+        if (cancelled) return;
+
+        useChatStore.getState().setPinnedMessages(pinned.map(toMessageSnippet));
+      } catch (error) {
+        if (!cancelled) console.error("Không tải được tin đã ghim:", error);
+      }
+    };
+
+    void loadPinned();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConversationId, currentUserId]);
 }

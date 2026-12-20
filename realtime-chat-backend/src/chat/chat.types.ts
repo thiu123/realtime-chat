@@ -23,6 +23,9 @@ export interface SendMessagePayload {
   content?: string;
   type?: MessageType;
   imageUrl?: string;
+  fileUrl?: string;
+  fileName?: string;
+  fileSize?: number;
 }
 
 /** Sự kiện 'updateMessage' - sửa nội dung tin nhắn. */
@@ -33,6 +36,23 @@ export interface UpdateMessagePayload {
 
 /** Sự kiện 'deleteMessage' - xoá tin nhắn. */
 export interface DeleteMessagePayload {
+  messageId: string;
+}
+
+/** Sự kiện 'toggleReaction' - thả emoji vào tin nhắn, hoặc gỡ nếu đã thả rồi. */
+export interface ToggleReactionPayload {
+  messageId: string;
+  emoji: string;
+}
+
+/** Sự kiện 'pinMessage' - ghim (pinned: true) hoặc bỏ ghim (pinned: false) một tin. */
+export interface PinMessagePayload {
+  messageId: string;
+  pinned: boolean;
+}
+
+/** Sự kiện 'markAsUnread' - đánh dấu chưa đọc từ một tin của người khác trở đi. */
+export interface MarkAsUnreadPayload {
   messageId: string;
 }
 

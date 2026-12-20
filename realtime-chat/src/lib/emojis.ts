@@ -61,3 +61,6 @@ export const STATUS_PRESETS = [
   { emoji: "🌴", text: "On vacation" },
   { emoji: "🏡", text: "Working remotely" },
 ] as const;
+
+/** Ba emoji thả nhanh ngay trên thanh công cụ của tin nhắn, khỏi mở cả bảng chọn. */
+export const QUICK_REACTIONS = ["👍", "❤️", "😂"] as const;

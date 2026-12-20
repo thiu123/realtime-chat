@@ -29,10 +29,12 @@ Alias import: `@/*` trỏ tới `src/*`.
 - `components/chat/` — toàn bộ giao diện chat (sidebar, danh sách tin, ô nhập, modal...)
 - `components/auth/` — các mảnh dùng chung cho trang đăng nhập và đăng ký
 - `components/ui/` — nút, input, dialog, `form-error`... theo kiểu shadcn; dùng được ở mọi nơi. Thiếu component nào thì thêm bằng `npx shadcn add <tên>`
-- `hooks/` — logic gắn với giao diện (`useChatSocket`, `useChatData`, `useChatActions`, `useRequireAuth`...)
+- `hooks/` — logic gắn với giao diện (`useChatSocket`, `useChatData`, `useChatActions`, `useChatParticipants`, `useRequireAuth`...). Thêm: `useMessageSearch` (tìm trong nội dung tin, debounce), `useJumpToMessage` (+ hàm `jumpToMessage`: mở đoạn chat, tải lùi tin cũ, cuộn, làm nổi bật), `useSavedActions` (`saveMessage`/`unsaveMessage`), `useModerationActions` (`blockUser`/`unblockUser`/`reportUser`)
 - `services/` — gọi API (`auth.service`, `chat.service`) và socket (`socket.service`)
-- `stores/` — zustand: `auth.store` (user + token), `chat.store`
-- `lib/` — `axios.ts`, `chat-mappers.ts` (đổi dữ liệu API sang kiểu của UI), `format-message.tsx`, `files.ts`, `emojis.ts`, `errors.ts`, `utils.ts`
+- `stores/` — zustand: `auth.store` (user + token), `chat.store` (dữ liệu chat, kể cả "ai đang gõ", "tin đang sửa", bản nháp từng đoạn chat `drafts`), `ui.store` (panel/hộp thoại/lightbox nào đang mở), `theme.store`, `notification.store` (tuỳ chọn thông báo + đoạn chat đã tắt thông báo `mutedConversations`)
+  - Thêm `saved.store` (tin đã lưu "Save for later", mọi đoạn chat) và `moderation.store` (người mình đã chặn). `chat.store` giữ thêm `pinnedMessages` (tin ghim của đoạn chat đang mở), `jumpTarget`/`highlightedMessageId` (cuộn tới tin), `unreadHoldId` (xem "Hành vi cần giữ"). `ui.store` giữ cờ các hộp thoại mới (ghim, đã lưu, đã chặn, đổi mật khẩu, báo cáo) và `notice` (thông báo nhẹ đầu khung chat, gọi `showNotice(text)`).
+  - Chỉ `auth`, `theme`, `notification` được lưu vào localStorage (`persist`). `chat` và `ui` nằm trong RAM, tải lại trang là mất (bản nháp cũng vậy).
+- `lib/` — `axios.ts` (interceptor tự làm mới token), `search.ts` (cắt đoạn quanh từ khoá, tô nổi), `files.ts` (kiểm tra file tải lên, `resolveFileUrl`, `formatFileSize`), `chat-mappers.ts` (đổi dữ liệu API sang kiểu của UI), `message-layout.ts` (nhóm tin theo ngày, gộp cụm, dấu Sent/Seen), `format-message.tsx`, `files.ts`, `emojis.ts`, `errors.ts`, `utils.ts`
 - `types/` — `api.ts` (hình dạng dữ liệu backend), `chat.ts` (kiểu của UI)
 
 Quy ước:
@@ -40,17 +42,52 @@ Quy ước:
 - Chiều phụ thuộc: `app` → `components` → `hooks` → `services` / `stores` → `lib` → `types`. `components/chat` và `components/auth` không import lẫn nhau; thứ dùng chung đặt ở `components/ui` hoặc `lib`.
 - Kiểu dữ liệu dùng ở nhiều nơi đặt trong `types/`, không khai báo trong store hay service.
 
+### Props: hạn chế tối đa (chủ dự án không muốn props hell)
+
+- Component của tính năng (`components/chat/*`) **tự đọc store** phần nó cần, không nhận dữ liệu hay callback chuyền từ cha. `page.tsx`, `ChatPanel`, `ChatHeader`, `MessageList`, `MessageInput`, `AppSidebar`, `TopBar`, `UserDetailPanel`, `TypingIndicator`, `StatusDialog`, `ImageLightbox` đều không có props.
+- Dòng trong danh sách chỉ nhận đúng một thứ cho biết nó là dòng nào: `MessageRow({ item })`, `ConversationItem({ conversation })`, `MessageActions/ReactionBar/MessageEditor({ message })`, `ReactionPicker({ messageId, children })`.
+- Trạng thái mở/đóng (panel, hộp thoại, lightbox, danh sách chat trên màn hình nhỏ) nằm ở `ui.store`, không dùng `useState` ở cha rồi chuyền `open`/`onClose` xuống.
+- Hành động không phụ thuộc state (`editMessage`, `deleteMessage`, `toggleReaction`) là hàm export thẳng từ `hooks/useChatActions.ts`, component import và gọi. Hành động cần đoạn chat đang mở (`sendMessage`, `setTyping`) lấy qua hook `useChatActions()`.
+- "Mình" và "người kia" lấy bằng `useChatParticipants()`.
+- Ngoại lệ: khối giao diện dùng chung, hiển thị dữ liệu khác nhau ở nhiều nơi, vẫn nhận props như thẻ HTML: `components/ui/*`, `ChatAvatar`, `EmptyState`, `EmojiPickerPanel`, `EmojiPickerButton`, `ImageAttachmentPreview`, `FileAttachmentPreview`, `FileTypeIcon`, `HighlightedText`, `SnippetListItem`, các ô form ở `components/auth/`. `FileAttachmentCard({ message })` và `MessageSearchResultItem({ result })` vẫn theo quy tắc "một thứ định danh dòng".
+- Selector zustand phải trả về giá trị có sẵn trong state hoặc giá trị nguyên thuỷ (boolean, string). Trả về object/mảng MỚI mỗi lần (`state => ({ a, b })`, `.filter(...)`) sẽ làm component vẽ lại vô hạn.
+
 ## Hợp đồng với backend (đừng phá)
 
 - Dữ liệu API là entity nguyên dạng của backend: id ở `id`, cột trống là `null`, `senderId` là chuỗi id, người đã đọc nằm ở `reads: [{ userId }]`. Việc đổi sang kiểu của UI (`readBy`, bỏ `null`...) nằm trong `lib/chat-mappers.ts`.
-- Token lưu trong localStorage khoá `auth-store` (zustand persist). `lib/axios.ts` đọc từ đó để gắn header `Authorization`, và gặp 401 thì chuyển về `/login`.
+- Token lưu trong localStorage khoá `auth-store` (zustand persist): `accessToken` (sống 15 phút) và `refreshToken` (30 ngày, dùng MỘT lần rồi bị xoay). `lib/axios.ts` đọc từ localStorage (không đọc từ RAM, vì tab khác có thể vừa xoay token) để gắn header `Authorization`.
+  - Gặp 401 (trừ `/auth/login|signup|refresh|logout`): gọi `POST /auth/refresh` MỘT lần dùng chung (single-flight), lưu cặp mới rồi gửi lại request gốc đúng một lần. Nếu localStorage đã có token khác token request gửi đi (tab khác vừa làm mới) thì dùng luôn. Refresh bị 401: nếu refreshToken trong localStorage đã khác cái vừa dùng thì lấy cặp đó, không thì xoá phiên và về `/login`. Mất mạng/429/5xx khi refresh thì GIỮ phiên, chỉ request đó thất bại.
+  - `lib` không được import store, nên `stores/auth.store.ts` tự đăng ký "cầu nối" (`registerSessionBridge`) lúc nạp. Store cũng nghe sự kiện `storage` để đọc lại khi tab khác đổi `auth-store`.
+  - Socket: `chatSocket.connect(getToken)` nhận HÀM lấy token (Socket.IO gọi lại mỗi lần bắt tay nên luôn có token mới). `useChatSocket` chỉ phụ thuộc "có token hay không", không phụ thuộc giá trị token, kẻo mỗi lần làm mới lại đóng/mở socket. Bị từ chối lúc bắt tay thì làm mới token và `reconnect()` đúng MỘT lần (`triedRefresh`, reset khi `connect` được), lần hai vẫn bị từ chối thì `clearAuth`.
+  - `PATCH /auth/password` trả cặp token mới: phải `setTokens` (server đã thu hồi mọi refresh token cũ). Đăng xuất gọi `POST /auth/logout` (không chờ, lỗi cũng bỏ qua) rồi xoá store.
 - Tên sự kiện socket nằm trong `SOCKET_EVENTS` (`services/socket.service.ts`) và phải khớp `@SubscribeMessage` / `emit` ở `chat.gateway.ts` bên backend. Đổi một bên thì đổi cả bên kia.
 - Lịch sử tin nhắn được tải theo trang (`getMessages` trả `{ messages, hasMore }`, `MESSAGE_PAGE_SIZE = 30`). Trang mới nhất do `useChatData` tải, các trang cũ hơn do `useOlderMessages` tải khi cuộn lên đầu, dùng id tin cũ nhất đang hiện làm mốc `before`.
+- Reaction: `reactions` của tin là mảng dòng `{ userId, emoji, createdAt }`; `chat-mappers.groupReactions` gom theo emoji cho UI (`Message.reactions`). Bấm chỉ emit `toggleReaction`, KHÔNG sửa store ngay: giao diện đổi khi nhận `reactionUpdated` (server gửi cả cho người vừa bấm).
+- Upload: `POST /uploads` (multipart, field `file`, tối đa 10 MB, đuôi png/jpg/jpeg/gif/webp/pdf/doc(x)/xls(x)/ppt(x)/txt/csv/zip; giới hạn lặp ở `lib/files.ts`) trả `{ url, name, size, mimeType, isImage }`. Ảnh và file đều được tải lên NGAY khi chọn (`MessageInput`), rồi `sendMessage` chỉ kèm đường dẫn: ảnh `type:"image"` + `imageUrl`, file `type:"file"` + `fileUrl/fileName/fileSize`. Backend từ chối base64 mới. Tin ảnh cũ base64 vẫn hiển thị. `chat-mappers.toUIMessage` đã đổi "/api/uploads/..." thành URL đầy đủ bằng `resolveFileUrl` (nối origin của API), nên UI dùng thẳng `imageUrl`/`fileUrl`. `axios` mặc định gửi JSON: `uploadFile` phải đặt `Content-Type: multipart/form-data` cho riêng lời gọi đó, không thì FormData bị biến thành JSON. Link tải file thêm `?name=<tên gốc>` vì thuộc tính `download` bị bỏ qua khi khác origin. `GET /api/uploads/<tên>` không cần token.
+- Gửi tin (`chatSocket.sendMessage`) CHỜ ack: server từ chối (đã chặn nhau, file sai...) thì Promise reject kèm câu của server; `MessageInput` trả chữ/file về ô soạn và hiện lỗi. Ack `{ status:"error", message }` của mọi sự kiện đi qua `ChatSocket.request`.
+- Tìm kiếm: `GET /messages/search?q=&conversationId=&limit=` -> `{ messages }` (có `sender:{id,name}`, không có `imageUrl/reads/reactions`). `q` 1..100 ký tự (`normalizeSearchKeyword`). Ô tìm ở TopBar vừa lọc tên đoạn chat (sidebar), vừa tìm nội dung (mục "Messages", `MessageSearchResults`).
+- Ghim: socket `pinMessage { messageId, pinned }`; server phát `messageUpdated` (có `pinnedAt`), nên `useChatSocket` gọi `applyMessageUpdate` (cập nhật cả nội dung lẫn ghim). Danh sách ghim tải bằng `GET /messages/conversation/:id/pinned` khi mở đoạn chat (`useChatData`), tối đa 50 ghim/đoạn.
+- Đã lưu: `GET/PUT/DELETE /bookmarks[/:messageId]`, riêng tư từng người, tải một lần khi vào trang (`useChatData`). `messageUpdated` cập nhật dòng xem trước, `messageDeleted` xoá khỏi danh sách.
+- Chưa đọc: socket `markAsUnread { messageId }` (tin của người kia); server phát `messagesUnread { conversationId, userId, messageIds }` tới mọi tab của cả hai. Client bỏ `userId` khỏi `readBy` (dấu Seen về Sent); nếu là mình thì cộng `unreadCount`.
+- Chặn/báo cáo: `GET /moderation/blocks`, `PUT/DELETE /moderation/blocks/:userId`, `POST /moderation/reports { userId, reason, details?, messageId? }` (`reason`: spam|harassment|inappropriate|other). Chặn là HAI CHIỀU: gửi tin cho người đã chặn mình/mình đã chặn bị ack lỗi.
 - Server tự gửi `presence:list` mỗi lần socket kết nối (kể cả nối lại), client không cần hỏi.
+- Mọi REST (trừ đăng nhập/đăng ký) cần token. Không gửi `userId` của mình lên server: `getConversations()` không có tham số, `createOrGetConversation(participantId)` chỉ gửi người kia. Server lấy danh tính từ token.
+
+## Hành vi cần giữ
+
+- Bản nháp: `MessageInput` đọc/ghi `chat.store.drafts` theo `activeConversationId`; sidebar hiện icon bút chì cho đoạn chat có bản nháp. `ChatPanel` gắn `key={activeConversationId}` cho `MessageInput` để ảnh đính kèm không bị mang sang đoạn chat khác.
+- Phím tắt: Ctrl/⌘+K vào ô tìm kiếm (`TopBar`); ↑ ở ô soạn tin TRỐNG mở sửa tin chữ gần nhất của mình; sửa xong/huỷ thì focus quay về ô soạn tin.
+- "Mark unread": `chat.store.unreadHoldId` giữ đoạn chat vừa bị đánh dấu chưa đọc. Trong lúc giữ, `useChatSocket` KHÔNG tự `markAsRead` khi tab/cửa sổ được focus lại, và bấm lại đúng đoạn chat đang mở không xoá số chưa đọc. Hết giữ khi đổi sang đoạn chat khác (rồi quay lại thì `useChatData` đánh dấu đã đọc như thường) hoặc khi có tin mới đến lúc đang xem (đánh dấu đã đọc cả đoạn, kể cả các tin vừa đánh dấu chưa đọc).
+- Cuộn tới tin (`jumpToMessage`): chỉ ghi `jumpTarget` rồi đổi đoạn chat; `useJumpToMessage` (gắn ở `MessageList`, một nơi duy nhất) đợi tải xong, tải lùi tối đa 10 trang cũ để tìm, rồi `highlightedMessageId` làm nổi bật ~2,5 giây và cuộn tới `#message-<id>`. Không thấy thì báo `showNotice`. Dùng chung cho kết quả tìm kiếm, tin ghim, tin đã lưu.
+- Đã chặn người kia: `MessageInput` thay ô soạn bằng thanh "You blocked …" kèm nút Unblock. Chặn/bỏ chặn/báo cáo nằm ở `UserDetailPanel` (mục "Privacy and safety"); "Report message" ở menu "More" của tin; "Blocked users" và "Change password" ở `CurrentUserMenu`.
+- Các hộp thoại dùng chung (ghim, đã lưu, đã chặn, đổi mật khẩu, báo cáo) gắn một lần trong `ChatDialogs` (ở `app/page.tsx`), cờ mở/đóng ở `ui.store`. `ReportDialog` dùng `reportOpen` tách khỏi `reportTarget` để nội dung không trống đi giữa hiệu ứng đóng.
+- Tắt thông báo một đoạn chat: không âm thanh, không thông báo, không tính vào tiêu đề tab và badge Unreads; vẫn đếm chưa đọc (badge mờ ở dòng đó).
 - Backend dùng MySQL, id là UUID dạng chuỗi.
 
 ## Thiết kế (theme Coral, từ Hallmark)
 
+- Chế độ tối: class `dark` trên `<html>` (do `ThemeSync` + `THEME_INIT_SCRIPT` trong `lib/theme.ts` đặt; lựa chọn lưu ở `theme.store`). Màu của nó **chỉ** là giá trị token được ghi đè trong `src/app/dark.css`. Thêm token màu mới ở `tokens.css`/`globals.css` thì phải thêm cả giá trị tối ở `dark.css`. Cặp màu `bg-board text-board-type` + `hover:bg-ink-2` sẽ hỏng ở chế độ tối (ink-2 thành màu sáng); nút đảo màu dùng `bg-primary text-primary-foreground`.
+- Thông báo tin mới (`lib/notifications.ts`, tuỳ chọn ở `notification.store`): tab ẩn hoặc cửa sổ không focus thì tin đến vẫn tính là CHƯA ĐỌC kể cả ở đoạn chat đang mở; `useChatSocket` đánh dấu đã đọc khi người dùng quay lại. `useUnreadTitle` hiện tổng chưa đọc lên tiêu đề tab.
 - Màu và font **chỉ** đi qua token trong `src/app/tokens.css` (`paper`, `ink`, `board`, `cotton`, `rule`, `muted`, `error`, `focus`, `rounded-card`, `rounded-input`...). Không viết màu hay `font-family` trực tiếp trong component.
 - Bố cục: thanh trên cùng màu `ink-board`, sidebar, vùng chat, panel chi tiết. Trang đăng nhập/đăng ký dùng `AuthLayout` (thẻ `bg-cotton` trên nền `bg-paper`).
 - Không dùng emoji làm icon (icon dùng `lucide-react`; danh sách emoji của ô chọn nằm ở `lib/emojis.ts`).

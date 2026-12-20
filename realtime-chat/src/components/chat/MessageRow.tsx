@@ -1,26 +1,20 @@
 "use client";
 
 import { format } from "date-fns";
-import { Check, CheckCheck } from "lucide-react";
-import { useState } from "react";
+import { Bookmark, Check, CheckCheck, Pin } from "lucide-react";
 
 import { ChatAvatar } from "./ChatAvatar";
-import { ImageLightbox } from "./ImageLightbox";
+import { FileAttachmentCard } from "./FileAttachmentCard";
 import { MessageActions } from "./MessageActions";
 import { MessageEditor } from "./MessageEditor";
+import { ReactionBar } from "./ReactionBar";
+import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { formatMessage } from "@/lib/format-message";
 import { cn } from "@/lib/utils";
-import type { Message } from "@/types/chat";
-
-interface MessageRowProps {
-  message: Message;
-  sender: { name: string; avatar?: string };
-  isMine: boolean;
-  compact: boolean;
-  status?: "sent" | "seen";
-  onEdit: (messageId: string, content: string) => void;
-  onDelete: (messageId: string) => void;
-}
+import { useChatStore } from "@/stores/chat.store";
+import { selectIsSaved, useSavedStore } from "@/stores/saved.store";
+import { useUiStore } from "@/stores/ui.store";
+import type { MessageListItem } from "@/types/chat";
 
 /** Tin nhắn chỉ toàn emoji thì hiển thị to hơn. */
 function isOnlyEmoji(text: string): boolean {
@@ -44,30 +38,41 @@ function formatFullDate(timestamp: string): string {
 /**
  * Một tin nhắn kiểu Slack: hàng phẳng căn trái, avatar + tên + giờ ở tin đầu của mỗi cụm,
  * các tin nối tiếp chỉ có nội dung.
+ *
+ * Chỉ nhận `item` (tin nhắn + cách hiển thị đã tính sẵn ở `layoutMessages`). Người gửi là ai,
+ * có đang sửa không... đều tự đọc từ store.
  */
-export function MessageRow({
-  message,
-  sender,
-  isMine,
-  compact,
-  status,
-  onEdit,
-  onDelete,
-}: MessageRowProps) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [isImageOpen, setIsImageOpen] = useState(false);
+export function MessageRow({ item }: { item: MessageListItem }) {
+  const { message, compact, status } = item;
 
-  const hasImage = Boolean(message.imageUrl);
+  const { me, other } = useChatParticipants();
+  // So sánh ngay trong selector để dòng này chỉ vẽ lại khi CHÍNH NÓ bắt đầu / thôi sửa.
+  const isEditing = useChatStore(
+    (state) => state.editingMessageId === message.id,
+  );
+  // Tin vừa được cuộn tới từ kết quả tìm kiếm / tin đã ghim / tin đã lưu: nổi bật vài giây.
+  const isHighlighted = useChatStore(
+    (state) => state.highlightedMessageId === message.id,
+  );
+  const isSaved = useSavedStore(selectIsSaved(message.id));
+  const openLightbox = useUiStore((state) => state.openLightbox);
+
+  const isMine = message.senderId === me?.id;
+  const sender = isMine ? me : other;
+  if (!sender) return null;
+
   const emojiOnly = message.content ? isOnlyEmoji(message.content) : false;
-  const canEdit = isMine && !hasImage && Boolean(message.content);
   const time = formatSentTime(message.timestamp);
 
   return (
+    // `id` để useJumpToMessage tìm đúng dòng này khi cần cuộn tới.
     <div
+      id={`message-${message.id}`}
       className={cn(
         "group relative flex gap-3 px-5 py-0.5 hover:bg-row-hover focus-within:bg-row-hover",
         !compact && "mt-3 pt-1",
         isEditing && "bg-row-hover",
+        isHighlighted && "bg-accent/20 hover:bg-accent/20",
       )}
     >
       <div className="w-9 shrink-0">
@@ -101,16 +106,26 @@ export function MessageRow({
         )}
 
         {isEditing ? (
-          <MessageEditor
-            initialContent={message.content ?? ""}
-            onCancel={() => setIsEditing(false)}
-            onSave={(content) => {
-              onEdit(message.id, content);
-              setIsEditing(false);
-            }}
-          />
+          <MessageEditor message={message} />
         ) : (
           <>
+            {(message.pinnedAt || isSaved) && (
+              <p className="flex items-center gap-3 text-xs text-accent-2">
+                {message.pinnedAt && (
+                  <span className="flex items-center gap-1">
+                    <Pin aria-hidden="true" className="size-3" />
+                    Pinned
+                  </span>
+                )}
+                {isSaved && (
+                  <span className="flex items-center gap-1">
+                    <Bookmark aria-hidden="true" className="size-3" />
+                    Saved
+                  </span>
+                )}
+              </p>
+            )}
+
             {message.content && (
               <div
                 className={cn(
@@ -123,29 +138,29 @@ export function MessageRow({
             )}
 
             {message.imageUrl && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setIsImageOpen(true)}
-                  aria-label="Open image"
-                  className="mt-1 block cursor-zoom-in overflow-hidden rounded-card border border-rule focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- ảnh là chuỗi base64 nên next/image không tối ưu được */}
-                  <img
-                    src={message.imageUrl}
-                    alt="Image sent in this conversation"
-                    className="max-h-72 max-w-full object-cover sm:max-w-sm"
-                  />
-                </button>
-
-                <ImageLightbox
+              <button
+                type="button"
+                onClick={() =>
+                  openLightbox(
+                    message.imageUrl ?? "",
+                    `Sent by ${sender.name} at ${time}`,
+                  )
+                }
+                aria-label="Open image"
+                className="mt-1 block cursor-zoom-in overflow-hidden rounded-card border border-rule focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- ảnh có thể là base64 (tin cũ) hoặc ở server khác, next/image không tối ưu được */}
+                <img
                   src={message.imageUrl}
-                  description={`Sent by ${sender.name} at ${time}`}
-                  open={isImageOpen}
-                  onOpenChange={setIsImageOpen}
+                  alt="Image sent in this conversation"
+                  className="max-h-72 max-w-full object-cover sm:max-w-sm"
                 />
-              </>
+              </button>
             )}
+
+            <FileAttachmentCard message={message} />
+
+            {message.reactions.length > 0 && <ReactionBar message={message} />}
 
             {status && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
@@ -161,13 +176,7 @@ export function MessageRow({
         )}
       </div>
 
-      {isMine && !isEditing && (
-        <MessageActions
-          canEdit={canEdit}
-          onEdit={() => setIsEditing(true)}
-          onDelete={() => onDelete(message.id)}
-        />
-      )}
+      {!isEditing && <MessageActions message={message} />}
     </div>
   );
 }

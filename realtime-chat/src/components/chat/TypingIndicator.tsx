@@ -1,13 +1,15 @@
-interface TypingIndicatorProps {
-  /** Tên người đang gõ, bỏ trống nếu không ai đang gõ. */
-  userName?: string;
-}
+"use client";
+
+import { selectTypingUser, useChatStore } from "@/stores/chat.store";
 
 /**
  * Dòng "… is typing" dưới ô nhập tin.
  * Luôn giữ chỗ một dòng để khung chat không nhảy lên xuống mỗi khi người kia bắt đầu hoặc ngừng gõ.
  */
-export function TypingIndicator({ userName }: TypingIndicatorProps) {
+export function TypingIndicator() {
+  // `useChatSocket` ghi vào store khi nhận sự kiện userTyping.
+  const userName = useChatStore(selectTypingUser);
+
   return (
     <p
       aria-live="polite"

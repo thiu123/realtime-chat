@@ -44,8 +44,24 @@ export function useTypingNotifier(onTypingChange?: (isTyping: boolean) => void) 
     onTypingChange?.(false);
   };
 
-  // Rời màn hình mà còn hẹn giờ thì phải huỷ, tránh setState trên component đã gỡ.
-  useEffect(() => clearTimer, []);
+  // Giữ bản mới nhất của hàm gửi để dùng lúc component bị gỡ (effect bên dưới chỉ chạy một lần).
+  const onTypingChangeRef = useRef(onTypingChange);
+  useEffect(() => {
+    onTypingChangeRef.current = onTypingChange;
+  });
+
+  // Bị gỡ khi đang gõ dở (ví dụ chuyển sang đoạn chat khác): huỷ hẹn giờ và báo "ngừng gõ"
+  // cho đoạn chat cũ, nếu không dòng "đang gõ…" bên người kia sẽ bị treo.
+  useEffect(
+    () => () => {
+      if (idleTimerRef.current) {
+        clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+        onTypingChangeRef.current?.(false);
+      }
+    },
+    [],
+  );
 
   return { handleInputChange, stopTyping };
 }

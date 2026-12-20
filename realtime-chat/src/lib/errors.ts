@@ -15,5 +15,11 @@ export function getErrorMessage(error: unknown, fallback: string): string {
     if (typeof message === "string") return message;
   }
 
+  // Lỗi thường (không phải của axios), ví dụ server từ chối một sự kiện socket kèm câu báo lỗi.
+  // Lỗi axios thì KHÔNG lấy `error.message` ("Network Error"...) vì nó khó hiểu với người dùng.
+  if (!axios.isAxiosError(error) && error instanceof Error && error.message) {
+    return error.message;
+  }
+
   return fallback;
 }

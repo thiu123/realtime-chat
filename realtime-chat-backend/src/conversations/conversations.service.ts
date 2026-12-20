@@ -101,6 +101,23 @@ export class ConversationsService {
     return conversations;
   }
 
+  /**
+   * Chỉ id các cuộc trò chuyện của một user (nhẹ hơn findAllByUserId vì không nạp người
+   * tham gia hay đếm chưa đọc). Dùng để giới hạn phạm vi tìm kiếm tin nhắn.
+   */
+  async findIdsByUserId(userId: string) {
+    if (!isUUID(userId)) {
+      return [];
+    }
+
+    const mine = await this.conversationRepository.find({
+      where: { participants: { id: userId } },
+      select: { id: true },
+    });
+
+    return mine.map((conversation) => conversation.id);
+  }
+
   /** Tìm cuộc trò chuyện chứa đúng 2 người này, không có thì trả về null. */
   private async findBetweenUsers(userId: string, participantId: string) {
     const conversations = await this.findConversationsOfUser(userId);
@@ -138,7 +155,20 @@ export class ConversationsService {
     return conversation && isParticipant ? conversation : null;
   }
 
-  /** Giống findById nhưng ném lỗi 404 nếu không tìm thấy -> dùng cho REST API. */
+  /**
+   * Bản REST của findByIdForUser: ném 404 thay vì trả null.
+   * Người ngoài cũng nhận 404 (không phải 403) để không đoán được id nào có thật.
+   */
+  async findOneForUser(conversationId: string, userId: string) {
+    const conversation = await this.findByIdForUser(conversationId, userId);
+    if (!conversation) {
+      throw new NotFoundException('Không tìm thấy cuộc trò chuyện');
+    }
+
+    return conversation;
+  }
+
+  /** Giống findById nhưng ném lỗi 404 nếu không tìm thấy (dùng nội bộ, KHÔNG kiểm tra quyền). */
   async findOne(conversationId: string) {
     const conversation = await this.findById(conversationId);
     if (!conversation) {
@@ -156,14 +186,13 @@ export class ConversationsService {
     });
   }
 
-  async remove(conversationId: string) {
-    const result = isUUID(conversationId)
-      ? await this.conversationRepository.delete(conversationId)
-      : null;
+  /** Xoá cuộc trò chuyện. Chỉ thành viên của nó mới được xoá. */
+  async remove(conversationId: string, userId: string) {
+    // Bước 1: kiểm tra quyền (ném 404 nếu không có hoặc không phải thành viên).
+    await this.findOneForUser(conversationId, userId);
 
-    if (!result?.affected) {
-      throw new NotFoundException('Không tìm thấy cuộc trò chuyện');
-    }
+    // Bước 2: xoá. Tin nhắn, lượt đọc, reaction bị xoá theo nhờ ON DELETE CASCADE.
+    await this.conversationRepository.delete(conversationId);
 
     return { message: 'Đã xoá cuộc trò chuyện' };
   }

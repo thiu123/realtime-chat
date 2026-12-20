@@ -27,7 +27,11 @@ describe('MessagesService.findByConversation', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    service = new MessagesService(messageRepository as never, {} as never);
+    service = new MessagesService(
+      messageRepository as never,
+      {} as never,
+      {} as never,
+    );
   });
 
   it('trả về rỗng và không đụng tới database nếu conversationId không phải UUID', async () => {

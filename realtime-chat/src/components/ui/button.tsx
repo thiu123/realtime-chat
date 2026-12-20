@@ -9,7 +9,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-board text-board-type hover:bg-ink-2",
+        default: "bg-primary text-primary-foreground hover:bg-ink-2",
         destructive: "bg-error text-paper hover:bg-error/90",
         outline:
           "border border-rule-2 bg-cotton text-ink hover:bg-paper-2",

@@ -4,9 +4,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
+import { BookmarksModule } from './bookmarks/bookmarks.module';
 import { ChatModule } from './chat/chat.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { MessagesModule } from './messages/messages.module';
+import { ModerationModule } from './moderation/moderation.module';
+import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
 /**
@@ -48,6 +51,9 @@ import { UsersModule } from './users/users.module';
     AuthModule, // đăng ký / đăng nhập / xác thực bằng JWT
     ConversationsModule, // cuộc trò chuyện giữa 2 người
     MessagesModule, // tin nhắn trong cuộc trò chuyện
+    BookmarksModule, // lưu tin nhắn để xem sau
+    ModerationModule, // chặn / báo cáo người dùng
+    UploadsModule, // tải tệp lên và phát lại
     ChatModule, // WebSocket: gửi/nhận tin nhắn realtime
   ],
   controllers: [AppController],

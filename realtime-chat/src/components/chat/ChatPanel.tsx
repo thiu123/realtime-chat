@@ -3,36 +3,27 @@
 import { MessageSquarePlus } from "lucide-react";
 
 import { ChatHeader } from "./ChatHeader";
+import { ChatNotice } from "./ChatNotice";
 import { ContactsModal } from "./ContactsModal";
 import { EmptyState } from "./EmptyState";
 import { MessageInput } from "./MessageInput";
 import { MessageList } from "./MessageList";
 import { Button } from "@/components/ui/button";
-import { useChatActions } from "@/hooks/useChatActions";
-import { useStartChat } from "@/hooks/useStartChat";
 import { useChatStore } from "@/stores/chat.store";
 
-interface ChatPanelProps {
-  /** Tên người đang gõ, undefined nghĩa là không ai đang gõ. */
-  typingUser?: string;
-  detailsOpen: boolean;
-  onToggleDetails: () => void;
-}
-
-/** Cột giữa: tiêu đề + danh sách tin nhắn + khung soạn tin. */
-export function ChatPanel({
-  typingUser,
-  detailsOpen,
-  onToggleDetails,
-}: ChatPanelProps) {
-  const activeConversation = useChatStore((state) =>
-    state.activeConversation(),
+/**
+ * Cột giữa: tiêu đề + danh sách tin nhắn + khung soạn tin.
+ * Không nhận props: mỗi phần con tự đọc store phần nó cần.
+ */
+export function ChatPanel() {
+  const hasActiveConversation = useChatStore((state) =>
+    Boolean(state.activeConversation()),
   );
-  const startChat = useStartChat();
-  const { sendMessage, editMessage, deleteMessage, setTyping } =
-    useChatActions();
+  const activeConversationId = useChatStore(
+    (state) => state.activeConversationId,
+  );
 
-  if (!activeConversation) {
+  if (!hasActiveConversation) {
     return (
       <div className="flex h-full items-center justify-center bg-paper">
         <EmptyState
@@ -40,10 +31,9 @@ export function ChatPanel({
           title="Pick a conversation"
           description="Choose someone from Direct messages, or start a new one."
           action={
-            <ContactsModal
-              onSelectUser={startChat}
-              trigger={<Button>New message</Button>}
-            />
+            <ContactsModal>
+              <Button>New message</Button>
+            </ContactsModal>
           }
         />
       </div>
@@ -52,20 +42,12 @@ export function ChatPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-paper">
-      <ChatHeader
-        user={activeConversation.user}
-        detailsOpen={detailsOpen}
-        onToggleDetails={onToggleDetails}
-      />
-
-      <MessageList onEdit={editMessage} onDelete={deleteMessage} />
-
-      <MessageInput
-        recipientName={activeConversation.user.name}
-        typingUser={typingUser}
-        onSend={sendMessage}
-        onTypingChange={setTyping}
-      />
+      <ChatHeader />
+      <ChatNotice />
+      <MessageList />
+      {/* `key` không phải prop truyền dữ liệu: nó bảo React tạo ô soạn tin mới mỗi khi đổi
+          đoạn chat, để ảnh đính kèm của đoạn trước không bị gửi nhầm sang đoạn sau. */}
+      <MessageInput key={activeConversationId} />
     </div>
   );
 }

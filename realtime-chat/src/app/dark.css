@@ -1,0 +1,52 @@
+/* Chế độ tối: chỉ đổi GIÁ TRỊ của token khi <html> có class "dark".
+ * Component vẫn dùng đúng tên token như cũ (bg-paper, text-ink...), nên không phải sửa từng chỗ.
+ *
+ * Quy ước đảo màu:
+ *  - paper / cotton / rule: nền, mặt thẻ, đường kẻ -> sang tông tối.
+ *  - ink / muted / print: chữ -> sang tông sáng.
+ *  - board (thanh trên + sidebar): vốn đã tối ở chế độ sáng; ở chế độ tối cho tối hơn cả khung chat
+ *    để vẫn thấy được ranh giới giữa hai vùng.
+ *  - accent / accent-ink giữ nguyên: huy hiệu "chưa đọc" là nền san hô + chữ tối ở cả hai chế độ.
+ */
+.dark {
+  color-scheme: dark;
+
+  --color-error: oklch(68% 0.17 27);
+  --color-success: oklch(72% 0.13 150);
+
+  --color-paper: oklch(19% 0.008 50);
+  --color-paper-2: oklch(23% 0.009 50);
+  --color-paper-3: oklch(28% 0.01 50);
+  --color-cotton: oklch(23% 0.009 50);
+  --color-desk: oklch(16% 0.008 55);
+
+  --color-ink: oklch(94% 0.006 70);
+  --color-ink-2: oklch(87% 0.008 65);
+  --color-muted: oklch(70% 0.011 55);
+  --color-print: oklch(91% 0.007 70);
+
+  --color-rule: oklch(30% 0.01 50);
+  --color-rule-2: oklch(38% 0.012 50);
+
+  --color-accent-2: oklch(72% 0.14 30);
+  --color-focus: oklch(72% 0.15 30);
+
+  --color-board: oklch(15% 0.01 40);
+  --color-board-deep: oklch(12% 0.009 40);
+  --color-board-2: oklch(22% 0.011 40);
+  --color-board-3: oklch(27% 0.012 40);
+  --color-board-rule: oklch(25% 0.011 40);
+
+  --color-online: oklch(68% 0.15 155);
+  /* Nền avatar chữ cái: tối đi để chữ sáng (text-ink) đọc được. */
+  --color-avatar-1: oklch(40% 0.07 30);
+  --color-avatar-2: oklch(40% 0.07 80);
+  --color-avatar-3: oklch(40% 0.06 140);
+  --color-avatar-4: oklch(40% 0.06 190);
+  --color-avatar-5: oklch(40% 0.06 340);
+  --color-scrim: oklch(5% 0.01 40 / 0.65);
+  --color-row-hover: oklch(26% 0.01 50 / 0.6);
+
+  /* Đổ bóng: ở nền tối dùng đen thuần cho bóng còn nhìn thấy. */
+  --shade: 0% 0 0;
+}

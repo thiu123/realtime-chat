@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
-
 import { AppSidebar } from "@/components/chat/AppSidebar";
+import { ChatDialogs } from "@/components/chat/ChatDialogs";
 import { ChatLoadingScreen } from "@/components/chat/ChatLoadingScreen";
 import { ChatPanel } from "@/components/chat/ChatPanel";
+import { ImageLightbox } from "@/components/chat/ImageLightbox";
 import { TopBar } from "@/components/chat/TopBar";
 import { UserDetailPanel } from "@/components/chat/UserDetailPanel";
 import { useChatData } from "@/hooks/useChatData";
 import { useChatSocket } from "@/hooks/useChatSocket";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/stores/chat.store";
+import { useUiStore } from "@/stores/ui.store";
 
 /**
  * Màn hình chat chính, bố cục kiểu Slack:
@@ -23,34 +25,35 @@ import { useChatStore } from "@/stores/chat.store";
  * - useRequireAuth : chưa đăng nhập thì đá về /login
  * - useChatSocket  : kết nối realtime, đổ sự kiện vào store
  * - useChatData    : gọi REST API nạp dữ liệu vào store
+ * - useUnreadTitle : hiện số tin chưa đọc trên tiêu đề tab
+ *
+ * Các component con không nhận props: chúng tự đọc chat.store / ui.store.
+ * Panel nào đang mở nằm ở ui.store, nên nút đóng/mở ở đâu cũng gọi thẳng được.
  */
 export default function ChatPage() {
   const { user } = useRequireAuth();
 
   // Gọi useChatSocket trước useChatData để socket sẵn sàng khi cần emit.
-  const { typingUser } = useChatSocket();
+  useChatSocket();
   useChatData();
+  useUnreadTitle();
 
   const loading = useChatStore((state) => state.loading);
-  const activeConversation = useChatStore((state) =>
-    state.activeConversation(),
+  const hasActiveConversation = useChatStore((state) =>
+    Boolean(state.activeConversation()),
   );
-
-  const [mobileListOpen, setMobileListOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const mobileListOpen = useUiStore((state) => state.mobileListOpen);
+  const detailsOpen = useUiStore((state) => state.detailsOpen);
 
   if (!user) return null;
   if (loading) return <ChatLoadingScreen />;
 
   // Trên màn hình nhỏ: chưa chọn chat hoặc đang mở menu thì hiện danh sách, ngược lại hiện khung chat.
-  const showListOnSmall = mobileListOpen || !activeConversation;
+  const showListOnSmall = mobileListOpen || !hasActiveConversation;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-board">
-      <TopBar
-        onMenuClick={() => setMobileListOpen((open) => !open)}
-        onSearchFocus={() => setMobileListOpen(true)}
-      />
+      <TopBar />
 
       <div className="flex min-h-0 flex-1">
         <aside
@@ -59,7 +62,7 @@ export default function ChatPage() {
             showListOnSmall ? "block" : "hidden",
           )}
         >
-          <AppSidebar onConversationOpen={() => setMobileListOpen(false)} />
+          <AppSidebar />
         </aside>
 
         <div
@@ -69,26 +72,24 @@ export default function ChatPage() {
           )}
         >
           <main id="messages" className="min-w-0 flex-1">
-            <ChatPanel
-              typingUser={typingUser}
-              detailsOpen={detailsOpen && Boolean(activeConversation)}
-              onToggleDetails={() => setDetailsOpen((open) => !open)}
-            />
+            <ChatPanel />
           </main>
 
-          {activeConversation && detailsOpen && (
+          {hasActiveConversation && detailsOpen && (
             <aside
               aria-label="Conversation details"
               className="fixed inset-y-0 right-0 z-[var(--z-modal)] w-80 max-w-full border-l border-rule shadow-[var(--cast-stock-lift)] lg:static lg:z-auto lg:shrink-0 lg:shadow-none"
             >
-              <UserDetailPanel
-                user={activeConversation.user}
-                onClose={() => setDetailsOpen(false)}
-              />
+              <UserDetailPanel />
             </aside>
           )}
         </div>
       </div>
+
+      {/* Một lightbox dùng chung, mở bằng useUiStore.openLightbox(). */}
+      <ImageLightbox />
+      {/* Ghim, tin đã lưu, đã chặn, đổi mật khẩu, báo cáo: mỗi hộp thoại tự đọc ui.store. */}
+      <ChatDialogs />
     </div>
   );
 }

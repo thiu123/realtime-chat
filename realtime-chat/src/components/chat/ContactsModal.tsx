@@ -14,20 +14,19 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useStartChat } from "@/hooks/useStartChat";
 import { useChatStore } from "@/stores/chat.store";
 
-interface ContactsModalProps {
-  /** Gọi khi chọn một người để bắt đầu trò chuyện. */
-  onSelectUser: (userId: string) => void;
-  /** Nút mở hộp thoại. Bỏ trống thì dùng nút "+" nhỏ ở tiêu đề mục Direct messages. */
-  trigger?: ReactNode;
-}
-
-/** Hộp thoại chọn người để nhắn tin mới. */
-export function ContactsModal({ onSelectUser, trigger }: ContactsModalProps) {
+/**
+ * Hộp thoại chọn người để nhắn tin mới. Chọn xong thì mở luôn đoạn chat với người đó.
+ *
+ * `children` là nút mở hộp thoại; bỏ trống thì dùng nút "+" nhỏ ở tiêu đề mục Direct messages.
+ */
+export function ContactsModal({ children }: { children?: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [keyword, setKeyword] = useState("");
   const users = useChatStore((state) => state.users);
+  const startChat = useStartChat();
 
   // Mỗi lần mở lại thì xoá ô tìm kiếm cũ.
   const handleOpenChange = (open: boolean) => {
@@ -47,14 +46,14 @@ export function ContactsModal({ onSelectUser, trigger }: ContactsModalProps) {
   }, [users, keyword]);
 
   const handleSelect = (userId: string) => {
-    onSelectUser(userId);
+    void startChat(userId);
     setIsOpen(false);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        {trigger ?? (
+        {children ?? (
           <button
             type="button"
             title="New message"

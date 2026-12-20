@@ -13,6 +13,7 @@ import {
 import { ConversationsService } from '../conversations/conversations.service';
 import { Conversation } from '../conversations/entities/conversation.entity';
 import { MessagesService } from '../messages/messages.service';
+import { ModerationService } from '../moderation/moderation.service';
 import { UpdateStatusDto } from '../users/dto/update-status.dto';
 import { UsersService } from '../users/users.service';
 import type {
@@ -21,7 +22,10 @@ import type {
   DeleteMessagePayload,
   JoinConversationPayload,
   MarkAsReadPayload,
+  MarkAsUnreadPayload,
+  PinMessagePayload,
   SendMessagePayload,
+  ToggleReactionPayload,
   TypingPayload,
   UpdateMessagePayload,
 } from './chat.types';
@@ -62,6 +66,7 @@ export class ChatGateway
     private readonly usersService: UsersService,
     private readonly presenceService: PresenceService,
     private readonly wsAuthService: WsAuthService,
+    private readonly moderationService: ModerationService,
   ) {}
 
   // --------------------------------------------------------------------------
@@ -239,16 +244,30 @@ export class ChatGateway
         };
       }
 
-      // 2. Lưu tin nhắn vào database; người gửi lấy từ token, không từ payload.
+      // 2. Đã chặn nhau (bên nào chặn cũng vậy) thì không gửi được. Cuộc trò chuyện là 1-1
+      // nên "người kia" là thành viên còn lại; không dùng id từ payload.
+      const otherParticipants = conversation.participants.filter(
+        (participant) => participant.id !== senderId,
+      );
+      for (const other of otherParticipants) {
+        if (await this.moderationService.isBlockedBetween(senderId, other.id)) {
+          return {
+            status: 'error',
+            message: 'Không thể gửi tin nhắn cho người này',
+          };
+        }
+      }
+
+      // 3. Lưu tin nhắn vào database; người gửi lấy từ token, không từ payload.
       const message = await this.messagesService.create(senderId, payload);
 
-      // 3. Cập nhật "tin nhắn cuối" để danh sách chat sắp xếp lại đúng thứ tự.
+      // 4. Cập nhật "tin nhắn cuối" để danh sách chat sắp xếp lại đúng thứ tự.
       await this.conversationsService.updateLastMessage(
         payload.conversationId,
         message.id,
       );
 
-      // 4. Gửi cho cả hai người, kể cả người đang xem đoạn chat khác.
+      // 5. Gửi cho cả hai người, kể cả người đang xem đoạn chat khác.
       this.emitToParticipants(conversation, 'newMessage', message);
 
       return { status: 'sent', message };
@@ -311,6 +330,95 @@ export class ChatGateway
       return { status: 'deleted', messageId: payload.messageId };
     } catch (error) {
       return this.toErrorResponse(error, 'Xoá tin nhắn thất bại');
+    }
+  }
+
+  /** Thả emoji vào tin nhắn, hoặc gỡ nếu đã thả rồi. */
+  @SubscribeMessage('toggleReaction')
+  async handleToggleReaction(
+    @ConnectedSocket() client: ChatSocket,
+    @MessageBody() payload: ToggleReactionPayload,
+  ) {
+    const userId = this.getUserId(client);
+    if (!userId) {
+      return this.unauthorized();
+    }
+
+    try {
+      // findOne tự ném 404 nếu id không phải UUID hoặc tin nhắn không tồn tại.
+      const message = await this.messagesService.findOne(payload?.messageId);
+
+      // Chỉ thành viên của cuộc trò chuyện mới được thả emoji. Cuộc trò chuyện lấy từ chính
+      // tin nhắn (nguồn đáng tin), không lấy từ payload.
+      const conversation = await this.conversationsService.findByIdForUser(
+        message.conversationId,
+        userId,
+      );
+      if (!conversation) {
+        return {
+          status: 'error',
+          message: 'Không có quyền thả emoji ở cuộc trò chuyện này',
+        };
+      }
+
+      const reactions = await this.messagesService.toggleReaction(
+        message.id,
+        userId,
+        payload.emoji,
+      );
+
+      this.server.to(message.conversationId).emit('reactionUpdated', {
+        conversationId: message.conversationId,
+        messageId: message.id,
+        reactions,
+      });
+
+      return { status: 'ok', reactions };
+    } catch (error) {
+      return this.toErrorResponse(error, 'Thả emoji thất bại');
+    }
+  }
+
+  /** Ghim hoặc bỏ ghim một tin nhắn. */
+  @SubscribeMessage('pinMessage')
+  async handlePinMessage(
+    @ConnectedSocket() client: ChatSocket,
+    @MessageBody() payload: PinMessagePayload,
+  ) {
+    const userId = this.getUserId(client);
+    if (!userId) {
+      return this.unauthorized();
+    }
+
+    try {
+      // findOne tự ném 404 nếu id không phải UUID hoặc tin nhắn không tồn tại.
+      const target = await this.messagesService.findOne(payload?.messageId);
+
+      // Cuộc trò chuyện lấy từ chính tin nhắn (nguồn đáng tin), không lấy từ payload.
+      const conversation = await this.conversationsService.findByIdForUser(
+        target.conversationId,
+        userId,
+      );
+      if (!conversation) {
+        return {
+          status: 'error',
+          message: 'Không có quyền ghim tin ở cuộc trò chuyện này',
+        };
+      }
+
+      // Payload WebSocket không qua ValidationPipe: chỉ `true` mới là ghim, còn lại là bỏ ghim.
+      const message = await this.messagesService.setPinned(
+        target.id,
+        userId,
+        payload.pinned === true,
+      );
+
+      // Dùng lại sự kiện sửa tin: client chỉ việc thay tin cũ bằng bản mới có `pinnedAt`.
+      this.server.to(message.conversationId).emit('messageUpdated', message);
+
+      return { status: 'ok', message };
+    } catch (error) {
+      return this.toErrorResponse(error, 'Ghim tin nhắn thất bại');
     }
   }
 
@@ -387,6 +495,50 @@ export class ChatGateway
       return { status: 'ok', messageIds };
     } catch (error) {
       return this.toErrorResponse(error, 'Đánh dấu đã đọc thất bại');
+    }
+  }
+
+  /** Đánh dấu chưa đọc từ một tin của người khác trở đi. */
+  @SubscribeMessage('markAsUnread')
+  async handleMarkAsUnread(
+    @ConnectedSocket() client: ChatSocket,
+    @MessageBody() payload: MarkAsUnreadPayload,
+  ) {
+    const userId = this.getUserId(client);
+    if (!userId) {
+      return this.unauthorized();
+    }
+
+    try {
+      const target = await this.messagesService.findOne(payload?.messageId);
+
+      const conversation = await this.conversationsService.findByIdForUser(
+        target.conversationId,
+        userId,
+      );
+      if (!conversation) {
+        return {
+          status: 'error',
+          message: 'Không có quyền ở cuộc trò chuyện này',
+        };
+      }
+
+      const { conversationId, messageIds } =
+        await this.messagesService.markAsUnreadFrom(target.id, userId);
+
+      // Báo cho mọi tab của cả hai người (room riêng của từng user), không chỉ những ai đang
+      // mở đoạn chat: tab khác của mình cần tăng số chưa đọc, người gửi cần đổi "Seen" về "Sent".
+      if (messageIds.length > 0) {
+        this.emitToParticipants(conversation, 'messagesUnread', {
+          conversationId,
+          userId,
+          messageIds,
+        });
+      }
+
+      return { status: 'ok', messageIds };
+    } catch (error) {
+      return this.toErrorResponse(error, 'Đánh dấu chưa đọc thất bại');
     }
   }
 

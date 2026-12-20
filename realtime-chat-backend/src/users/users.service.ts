@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -94,6 +95,38 @@ export class UsersService {
       where: { email: email.trim() },
       select: { ...PUBLIC_FIELDS, password: true },
     });
+  }
+
+  /**
+   * Giống findById nhưng CÓ kèm password (bản băm), để kiểm tra "mật khẩu hiện tại" khi
+   * đổi mật khẩu. Đừng trả kết quả này thẳng cho client.
+   */
+  async findByIdWithPassword(id: string) {
+    if (!isUUID(id)) {
+      return null;
+    }
+
+    return this.userRepository.findOne({
+      where: { id },
+      select: { ...PUBLIC_FIELDS, password: true },
+    });
+  }
+
+  /** Đổi mật khẩu. `passwordHash` phải được băm sẵn (xem AuthService.changePassword). */
+  async updatePassword(id: string, passwordHash: string) {
+    if (isUUID(id)) {
+      await this.userRepository.update(id, { password: passwordHash });
+    }
+  }
+
+  /**
+   * Chỉ cho phép thao tác trên tài khoản của CHÍNH MÌNH.
+   * `targetUserId` lấy từ URL (ai cũng gõ được), `currentUserId` lấy từ token (không giả được).
+   */
+  assertIsSelf(targetUserId: string, currentUserId: string) {
+    if (targetUserId !== currentUserId) {
+      throw new ForbiddenException('Bạn chỉ được sửa tài khoản của chính mình');
+    }
   }
 
   /** Cập nhật thông tin user, trả về bản ghi sau khi sửa. */

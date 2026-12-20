@@ -1,0 +1,336 @@
+import { BadRequestException } from '@nestjs/common';
+
+import { Message, MessageType } from './entities/message.entity';
+import { MessagesService } from './messages.service';
+
+// @nestjs/typeorm chỉ có bản ESM nên jest không đọc được; xem giải thích ở messages.service.spec.ts.
+jest.mock('@nestjs/typeorm', () => ({
+  InjectRepository: () => () => undefined,
+}));
+
+const CONVERSATION_ID = '11111111-1111-4111-8111-111111111111';
+const ME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const OTHER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const MESSAGE_ID = '22222222-2222-4222-8222-222222222222';
+const UPLOAD_URL = '/api/uploads/0f8fad5b-d9cb-469f-a165-70867728950e.png';
+const FILE_URL = '/api/uploads/0f8fad5b-d9cb-469f-a165-70867728950e.pdf';
+
+describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', () => {
+  let service: MessagesService;
+  const messageRepository = {
+    create: jest.fn((value: unknown) => value),
+    save: jest.fn(),
+    find: jest.fn(),
+    findOne: jest.fn(),
+    count: jest.fn(),
+    update: jest.fn(),
+  };
+  const readRepository = {
+    create: jest.fn((value: unknown) => value),
+    save: jest.fn(),
+    delete: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    messageRepository.create.mockImplementation((value: unknown) => value);
+    readRepository.create.mockImplementation((value: unknown) => value);
+    messageRepository.save.mockResolvedValue({ id: MESSAGE_ID });
+    messageRepository.findOne.mockResolvedValue({ id: MESSAGE_ID });
+    service = new MessagesService(
+      messageRepository as never,
+      readRepository as never,
+      {} as never,
+    );
+  });
+
+  describe('create: kiểm tra từng loại tin', () => {
+    const savedValue = () =>
+      (messageRepository.create.mock.calls as unknown[][])[0][0] as Record<
+        string,
+        unknown
+      >;
+
+    it('tin chữ: lưu nội dung và bỏ mọi trường đính kèm client lỡ gửi kèm', async () => {
+      await service.create(ME, {
+        conversationId: CONVERSATION_ID,
+        content: 'xin chào',
+        fileUrl: FILE_URL,
+        imageUrl: UPLOAD_URL,
+      });
+
+      expect(savedValue()).toMatchObject({
+        type: MessageType.TEXT,
+        content: 'xin chào',
+        imageUrl: null,
+        fileUrl: null,
+        fileName: null,
+        fileSize: null,
+      });
+    });
+
+    it('tin chữ rỗng hoặc toàn khoảng trắng bị từ chối', async () => {
+      await expect(
+        service.create(ME, { conversationId: CONVERSATION_ID, content: '  ' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(messageRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('nội dung không phải chuỗi (payload WebSocket không qua ValidationPipe) bị từ chối', async () => {
+      await expect(
+        service.create(ME, {
+          conversationId: CONVERSATION_ID,
+          content: 123 as never,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('loại tin lạ bị từ chối', async () => {
+      await expect(
+        service.create(ME, {
+          conversationId: CONVERSATION_ID,
+          content: 'x',
+          type: 'script' as never,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('tin ảnh: nhận đường dẫn đã upload, không cần chữ', async () => {
+      await service.create(ME, {
+        conversationId: CONVERSATION_ID,
+        type: MessageType.IMAGE,
+        imageUrl: UPLOAD_URL,
+      });
+
+      expect(savedValue()).toMatchObject({
+        type: MessageType.IMAGE,
+        content: '',
+        imageUrl: UPLOAD_URL,
+      });
+    });
+
+    it.each([
+      ['ảnh base64', 'data:image/png;base64,AAAA'],
+      ['địa chỉ web bên ngoài', 'https://evil.example/x.png'],
+      ['đường dẫn thoát thư mục', '/api/uploads/../../.env'],
+      ['thiếu', undefined],
+    ])('tin ảnh với %s bị từ chối', async (_name, imageUrl) => {
+      await expect(
+        service.create(ME, {
+          conversationId: CONVERSATION_ID,
+          type: MessageType.IMAGE,
+          imageUrl,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(messageRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('tin tệp: lưu đường dẫn, tên, dung lượng và chú thích', async () => {
+      await service.create(ME, {
+        conversationId: CONVERSATION_ID,
+        type: MessageType.FILE,
+        fileUrl: FILE_URL,
+        fileName: '  Báo cáo quý 4.pdf ',
+        fileSize: 2048,
+        content: 'xem giúp mình',
+      });
+
+      expect(savedValue()).toMatchObject({
+        type: MessageType.FILE,
+        content: 'xem giúp mình',
+        fileUrl: FILE_URL,
+        fileName: 'Báo cáo quý 4.pdf',
+        fileSize: 2048,
+        imageUrl: null,
+      });
+    });
+
+    it.each([
+      ['thiếu tên', { fileName: '' }],
+      ['tên quá dài', { fileName: 'a'.repeat(256) }],
+      ['dung lượng âm', { fileSize: -1 }],
+      ['dung lượng lẻ', { fileSize: 1.5 }],
+      ['dung lượng vượt 10 MB', { fileSize: 10 * 1024 * 1024 + 1 }],
+      ['đường dẫn không phải do server cấp', { fileUrl: '/etc/passwd' }],
+    ])('tin tệp: %s bị từ chối', async (_name, override) => {
+      await expect(
+        service.create(ME, {
+          conversationId: CONVERSATION_ID,
+          type: MessageType.FILE,
+          fileUrl: FILE_URL,
+          fileName: 'a.pdf',
+          fileSize: 10,
+          ...override,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(messageRepository.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('search', () => {
+    it('không có cuộc trò chuyện nào hoặc từ khoá rỗng thì trả rỗng, không truy vấn', async () => {
+      await expect(service.search([], 'abc')).resolves.toEqual([]);
+      await expect(service.search([CONVERSATION_ID], '   ')).resolves.toEqual(
+        [],
+      );
+      expect(messageRepository.find).not.toHaveBeenCalled();
+    });
+
+    it('thoát ký tự đặc biệt của LIKE để "50%" không khớp mọi thứ', async () => {
+      messageRepository.find.mockResolvedValue([]);
+
+      await service.search([CONVERSATION_ID], ' 50%_a\\b ');
+
+      const options = (
+        messageRepository.find.mock.calls as unknown[][]
+      )[0][0] as {
+        where: Array<{ content?: { value: string } }>;
+      };
+      // Đã bỏ khoảng trắng hai đầu; mỗi % _ \ đều có thêm dấu \ phía trước.
+      expect(options.where[0].content?.value).toBe('%50\\%\\_a\\\\b%');
+    });
+
+    it('chỉ tìm trong các cuộc trò chuyện được truyền vào, theo nội dung HOẶC tên tệp, kèm trần số kết quả', async () => {
+      messageRepository.find.mockResolvedValue([]);
+
+      await service.search([CONVERSATION_ID], 'hợp đồng', 9999);
+
+      const options = (
+        messageRepository.find.mock.calls as unknown[][]
+      )[0][0] as {
+        where: Array<Record<string, unknown>>;
+        select: Record<string, unknown>;
+        take: number;
+      };
+      expect(options.where).toHaveLength(2);
+      expect(options.where[0]).toHaveProperty('content');
+      expect(options.where[1]).toHaveProperty('fileName');
+      expect(options.take).toBe(50);
+      // Không lấy cột imageUrl (có thể là cả ảnh base64).
+      expect(options.select).not.toHaveProperty('imageUrl');
+    });
+  });
+
+  describe('setPinned', () => {
+    const message = (pinnedAt: Date | null) =>
+      ({
+        id: MESSAGE_ID,
+        conversationId: CONVERSATION_ID,
+        pinnedAt,
+      }) as Message;
+
+    it('ghim tin chưa ghim: lưu thời điểm và người ghim', async () => {
+      messageRepository.findOne.mockResolvedValue(message(null));
+      messageRepository.count.mockResolvedValue(3);
+
+      await service.setPinned(MESSAGE_ID, ME, true);
+
+      expect(messageRepository.update).toHaveBeenCalledWith(MESSAGE_ID, {
+        pinnedAt: expect.any(Date) as Date,
+        pinnedById: ME,
+      });
+    });
+
+    it('ghim tin đã ghim thì không đổi gì', async () => {
+      messageRepository.findOne.mockResolvedValue(message(new Date()));
+
+      await service.setPinned(MESSAGE_ID, ME, true);
+
+      expect(messageRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('đã đủ 50 tin ghim thì từ chối', async () => {
+      messageRepository.findOne.mockResolvedValue(message(null));
+      messageRepository.count.mockResolvedValue(50);
+
+      await expect(
+        service.setPinned(MESSAGE_ID, ME, true),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(messageRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('bỏ ghim: xoá thời điểm và người ghim', async () => {
+      messageRepository.findOne.mockResolvedValue(message(new Date()));
+
+      await service.setPinned(MESSAGE_ID, ME, false);
+
+      expect(messageRepository.update).toHaveBeenCalledWith(MESSAGE_ID, {
+        pinnedAt: null,
+        pinnedById: null,
+      });
+    });
+
+    it('bỏ ghim tin chưa ghim thì không đổi gì', async () => {
+      messageRepository.findOne.mockResolvedValue(message(null));
+
+      await service.setPinned(MESSAGE_ID, ME, false);
+
+      expect(messageRepository.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('markAsUnreadFrom', () => {
+    const read = (id: string, readers: string[]) =>
+      Object.assign(new Message(), {
+        id,
+        reads: readers.map((userId) => ({ messageId: id, userId })),
+      });
+
+    it('tin của chính mình thì từ chối', async () => {
+      messageRepository.findOne.mockResolvedValue({
+        id: MESSAGE_ID,
+        conversationId: CONVERSATION_ID,
+        senderId: ME,
+        createdAt: new Date(),
+      });
+
+      await expect(
+        service.markAsUnreadFrom(MESSAGE_ID, ME),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(readRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it('chỉ xoá lượt đọc của các tin mình ĐÃ đọc, và trả đúng id', async () => {
+      messageRepository.findOne.mockResolvedValue({
+        id: MESSAGE_ID,
+        conversationId: CONVERSATION_ID,
+        senderId: OTHER,
+        createdAt: new Date(),
+      });
+      messageRepository.find.mockResolvedValue([
+        read('m1', [ME]), // mình đã đọc -> chuyển về chưa đọc
+        read('m2', []), // vốn chưa đọc -> bỏ qua
+        read('m3', [OTHER, ME]),
+      ]);
+
+      const result = await service.markAsUnreadFrom(MESSAGE_ID, ME);
+
+      expect(result).toEqual({
+        conversationId: CONVERSATION_ID,
+        messageIds: ['m1', 'm3'],
+      });
+      expect(readRepository.delete).toHaveBeenCalledTimes(1);
+      const criteria = (
+        readRepository.delete.mock.calls as unknown[][]
+      )[0][0] as {
+        userId: string;
+      };
+      expect(criteria.userId).toBe(ME);
+    });
+
+    it('không có tin nào đang ở trạng thái đã đọc thì không xoá gì', async () => {
+      messageRepository.findOne.mockResolvedValue({
+        id: MESSAGE_ID,
+        conversationId: CONVERSATION_ID,
+        senderId: OTHER,
+        createdAt: new Date(),
+      });
+      messageRepository.find.mockResolvedValue([read('m1', [])]);
+
+      const result = await service.markAsUnreadFrom(MESSAGE_ID, ME);
+
+      expect(result.messageIds).toEqual([]);
+      expect(readRepository.delete).not.toHaveBeenCalled();
+    });
+  });
+});

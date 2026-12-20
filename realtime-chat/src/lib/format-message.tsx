@@ -5,7 +5,11 @@ import type { ReactNode } from "react";
  * nên nội dung người dùng gõ không thể chèn thẻ <script> hay mã độc vào trang.
  *
  *   *đậm*   _nghiêng_   ~gạch ngang~   `code`   ```khối code```   https://link
+ *   > trích dẫn (dòng bắt đầu bằng dấu >)
  */
+
+// Một dòng trích dẫn: "> nội dung" (dấu cách sau > có cũng được, không có cũng được).
+const QUOTE_LINE = /^>\s?(.*)$/;
 
 // Khối code nhiều dòng: ```...```
 const CODE_BLOCK = /```\n?([\s\S]*?)```/g;
@@ -86,6 +90,55 @@ function formatInline(text: string, keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
+/**
+ * Xử lý một đoạn chữ (không có khối code): gom các dòng liền nhau bắt đầu bằng ">" thành
+ * một khung trích dẫn, các dòng còn lại định dạng như thường.
+ */
+function formatLines(text: string, keyPrefix: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let plainLines: string[] = [];
+  let quoteLines: string[] = [];
+  // Vị trí dòng (dùng làm key cho React, để mỗi phần tử có key khác nhau).
+  let lineIndex = 0;
+
+  const flushPlain = () => {
+    if (plainLines.length === 0) return;
+    // Giữ nguyên dấu xuống dòng giữa các dòng thường (khung tin nhắn dùng whitespace-pre-wrap).
+    nodes.push(...formatInline(plainLines.join("\n"), `${keyPrefix}p${lineIndex}`));
+    plainLines = [];
+  };
+
+  const flushQuote = () => {
+    if (quoteLines.length === 0) return;
+    const key = `${keyPrefix}q${lineIndex}`;
+    nodes.push(
+      <blockquote key={key} className="my-0.5 border-l-4 border-rule-2 pl-3 text-ink-2">
+        {formatInline(quoteLines.join("\n"), key)}
+      </blockquote>,
+    );
+    quoteLines = [];
+  };
+
+  for (const line of text.split("\n")) {
+    const quote = QUOTE_LINE.exec(line);
+
+    if (quote) {
+      flushPlain();
+      quoteLines.push(quote[1]);
+    } else {
+      flushQuote();
+      plainLines.push(line);
+    }
+    lineIndex += 1;
+  }
+
+  flushPlain();
+  flushQuote();
+
+  // Không cần thêm "\n" trước/sau khung trích dẫn: <blockquote> là khối nên tự xuống dòng.
+  return nodes;
+}
+
 /** Biến nội dung một tin nhắn thành các phần tử React đã định dạng. */
 export function formatMessage(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -96,7 +149,7 @@ export function formatMessage(text: string): ReactNode[] {
     const start = match.index;
 
     if (start > cursor) {
-      nodes.push(...formatInline(text.slice(cursor, start), `t${cursor}`));
+      nodes.push(...formatLines(text.slice(cursor, start), `t${cursor}`));
     }
 
     nodes.push(
@@ -111,9 +164,9 @@ export function formatMessage(text: string): ReactNode[] {
     cursor = start + match[0].length;
   }
 
-  // Bước 2: phần còn lại là chữ thường, xử lý định dạng trong dòng.
+  // Bước 2: phần còn lại là chữ thường: tách trích dẫn, rồi định dạng trong dòng.
   if (cursor < text.length) {
-    nodes.push(...formatInline(text.slice(cursor), `t${cursor}`));
+    nodes.push(...formatLines(text.slice(cursor), `t${cursor}`));
   }
 
   return nodes;
