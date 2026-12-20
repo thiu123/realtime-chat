@@ -4,7 +4,7 @@ import { Bookmark, ChevronDown, Inbox, Search } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { ChannelsMenu } from "./ChannelsMenu";
-import { ContactsModal } from "./ContactsModal";
+import { ContactsModal } from "@/components/chat/dialogs/ContactsModal";
 import { ConversationItem } from "./ConversationItem";
 import { MessageSearchResults } from "./MessageSearchResults";
 import { cn } from "@/lib/utils";

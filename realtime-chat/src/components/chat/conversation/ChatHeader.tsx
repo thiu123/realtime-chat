@@ -2,8 +2,8 @@
 
 import { Bell, BellOff, Info, Phone, Pin, Video } from "lucide-react";
 
-import { ChannelIcon } from "./ChannelIcon";
-import { ChatAvatar } from "./ChatAvatar";
+import { ChannelIcon } from "@/components/chat/shared/ChannelIcon";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { Button } from "@/components/ui/button";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { formatStatus } from "@/lib/utils";

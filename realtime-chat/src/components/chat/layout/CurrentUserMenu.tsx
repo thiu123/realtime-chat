@@ -15,8 +15,8 @@ import {
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
 
-import { ChatAvatar } from "./ChatAvatar";
-import { StatusDialog } from "./StatusDialog";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
+import { StatusDialog } from "@/components/chat/dialogs/StatusDialog";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,

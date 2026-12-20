@@ -3,8 +3,8 @@
 import { AlertCircle, Loader2 } from "lucide-react";
 import { useRef } from "react";
 
-import { ChannelIcon } from "./ChannelIcon";
-import { ChatAvatar } from "./ChatAvatar";
+import { ChannelIcon } from "@/components/chat/shared/ChannelIcon";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { MessageRow } from "./MessageRow";
 import { Button } from "@/components/ui/button";
 import { useChatParticipants } from "@/hooks/useChatParticipants";

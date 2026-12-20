@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { EmojiPickerPanel } from "./EmojiPickerPanel";
+import { EmojiPickerPanel } from "@/components/chat/shared/EmojiPickerPanel";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toggleReaction } from "@/hooks/useChatActions";
 

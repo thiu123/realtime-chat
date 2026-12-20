@@ -3,7 +3,7 @@
 import { Smile } from "lucide-react";
 import { useState } from "react";
 
-import { EmojiPickerButton } from "./EmojiPickerButton";
+import { EmojiPickerButton } from "@/components/chat/shared/EmojiPickerButton";
 import { FormError } from "@/components/ui/form-error";
 import { Button } from "@/components/ui/button";
 import {

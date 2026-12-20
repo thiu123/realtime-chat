@@ -2,8 +2,8 @@
 
 import { Bookmark } from "lucide-react";
 
-import { EmptyState } from "./EmptyState";
-import { SnippetListItem } from "./SnippetListItem";
+import { EmptyState } from "@/components/chat/shared/EmptyState";
+import { SnippetListItem } from "@/components/chat/shared/SnippetListItem";
 import {
   Dialog,
   DialogContent,

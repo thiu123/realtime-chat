@@ -1,12 +1,12 @@
 "use client";
 
-import { AppSidebar } from "@/components/chat/AppSidebar";
-import { ChatDialogs } from "@/components/chat/ChatDialogs";
-import { ChatLoadingScreen } from "@/components/chat/ChatLoadingScreen";
-import { ChatPanel } from "@/components/chat/ChatPanel";
-import { ImageLightbox } from "@/components/chat/ImageLightbox";
-import { TopBar } from "@/components/chat/TopBar";
-import { UserDetailPanel } from "@/components/chat/UserDetailPanel";
+import { AppSidebar } from "@/components/chat/sidebar/AppSidebar";
+import { ChatDialogs } from "@/components/chat/dialogs/ChatDialogs";
+import { ChatLoadingScreen } from "@/components/chat/layout/ChatLoadingScreen";
+import { ChatPanel } from "@/components/chat/conversation/ChatPanel";
+import { ImageLightbox } from "@/components/chat/attachments/ImageLightbox";
+import { TopBar } from "@/components/chat/layout/TopBar";
+import { UserDetailPanel } from "@/components/chat/details/UserDetailPanel";
 import { useChatData } from "@/hooks/useChatData";
 import { useChatSocket } from "@/hooks/useChatSocket";
 import { useRequireAuth } from "@/hooks/useRequireAuth";

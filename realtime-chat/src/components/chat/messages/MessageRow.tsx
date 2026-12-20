@@ -3,8 +3,8 @@
 import { format } from "date-fns";
 import { Bookmark, Check, CheckCheck, Pin } from "lucide-react";
 
-import { ChatAvatar } from "./ChatAvatar";
-import { FileAttachmentCard } from "./FileAttachmentCard";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
+import { FileAttachmentCard } from "@/components/chat/attachments/FileAttachmentCard";
 import { MessageActions } from "./MessageActions";
 import { MessageEditor } from "./MessageEditor";
 import { ReactionBar } from "./ReactionBar";

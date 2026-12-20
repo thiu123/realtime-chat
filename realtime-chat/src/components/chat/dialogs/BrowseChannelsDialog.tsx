@@ -3,8 +3,8 @@
 import { Hash, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { ChannelIcon } from "./ChannelIcon";
-import { EmptyState } from "./EmptyState";
+import { ChannelIcon } from "@/components/chat/shared/ChannelIcon";
+import { EmptyState } from "@/components/chat/shared/EmptyState";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

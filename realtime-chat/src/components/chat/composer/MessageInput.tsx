@@ -3,9 +3,9 @@
 import { ImageIcon, Paperclip, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { EmojiPickerButton } from "./EmojiPickerButton";
-import { FileAttachmentPreview } from "./FileAttachmentPreview";
-import { ImageAttachmentPreview } from "./ImageAttachmentPreview";
+import { EmojiPickerButton } from "@/components/chat/shared/EmojiPickerButton";
+import { FileAttachmentPreview } from "@/components/chat/attachments/FileAttachmentPreview";
+import { ImageAttachmentPreview } from "@/components/chat/attachments/ImageAttachmentPreview";
 import { TypingIndicator } from "./TypingIndicator";
 import { Button } from "@/components/ui/button";
 import { useChatActions } from "@/hooks/useChatActions";

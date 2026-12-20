@@ -2,8 +2,8 @@
 
 import { BellOff, Pencil } from "lucide-react";
 
-import { ChannelIcon } from "./ChannelIcon";
-import { ChatAvatar } from "./ChatAvatar";
+import { ChannelIcon } from "@/components/chat/shared/ChannelIcon";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/stores/chat.store";
 import {

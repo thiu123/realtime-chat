@@ -3,8 +3,8 @@
 import { Plus, Search, Users } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { ChatAvatar } from "./ChatAvatar";
-import { EmptyState } from "./EmptyState";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
+import { EmptyState } from "@/components/chat/shared/EmptyState";
 import {
   Dialog,
   DialogContent,

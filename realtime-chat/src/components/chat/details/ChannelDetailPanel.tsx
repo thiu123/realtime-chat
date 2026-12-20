@@ -3,8 +3,8 @@
 import { LogOut, Pencil, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 
-import { ChannelIcon } from "./ChannelIcon";
-import { ChatAvatar } from "./ChatAvatar";
+import { ChannelIcon } from "@/components/chat/shared/ChannelIcon";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { DetailsPanelHeader } from "./DetailsPanelHeader";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/form-error";

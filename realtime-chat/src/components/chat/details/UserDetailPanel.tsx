@@ -4,7 +4,7 @@ import { Ban, Flag, ImageIcon, UserCheck } from "lucide-react";
 import { useState } from "react";
 
 import { ChannelDetailPanel } from "./ChannelDetailPanel";
-import { ChatAvatar } from "./ChatAvatar";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { DetailsPanelHeader } from "./DetailsPanelHeader";
 import { Button } from "@/components/ui/button";
 import { useChatParticipants } from "@/hooks/useChatParticipants";

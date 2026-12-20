@@ -90,9 +90,9 @@ npm run lint    # kiểm tra code style
 Những chỗ này chưa có backend, đang để `disabled` hoặc dùng dữ liệu mẫu:
 
 - Đăng nhập bằng Google / GitHub (`components/auth/SocialAuthButtons.tsx`)
-- Nút gọi điện / gọi video / tìm trong hội thoại (`components/chat/ChatHeader.tsx`)
-- Nút ghi âm trong ô nhập tin (`components/chat/MessageInput.tsx`)
-- Danh sách file đã gửi (`components/chat/SharedFilesSection.tsx`)
+- Nút gọi điện / gọi video / tìm trong hội thoại (`components/chat/conversation/ChatHeader.tsx`)
+- Nút ghi âm trong ô nhập tin (`components/chat/composer/MessageInput.tsx`)
+- Danh sách file đã gửi (`components/chat/details/SharedFilesSection.tsx`)
 
 ## 6. Thêm lại component shadcn/ui
 

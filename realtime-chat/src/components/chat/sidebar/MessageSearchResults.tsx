@@ -2,7 +2,7 @@
 
 import { format } from "date-fns";
 
-import { HighlightedText } from "./HighlightedText";
+import { HighlightedText } from "@/components/chat/shared/HighlightedText";
 import { jumpToMessage } from "@/hooks/useJumpToMessage";
 import { useMessageSearch } from "@/hooks/useMessageSearch";
 import { getSnippetText } from "@/lib/chat-mappers";

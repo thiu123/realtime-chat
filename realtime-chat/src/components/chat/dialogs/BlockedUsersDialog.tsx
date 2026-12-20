@@ -3,8 +3,8 @@
 import { UserX } from "lucide-react";
 import { useState } from "react";
 
-import { ChatAvatar } from "./ChatAvatar";
-import { EmptyState } from "./EmptyState";
+import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
+import { EmptyState } from "@/components/chat/shared/EmptyState";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

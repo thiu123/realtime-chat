@@ -4,10 +4,10 @@ import { MessageSquarePlus } from "lucide-react";
 
 import { ChatHeader } from "./ChatHeader";
 import { ChatNotice } from "./ChatNotice";
-import { ContactsModal } from "./ContactsModal";
-import { EmptyState } from "./EmptyState";
-import { MessageInput } from "./MessageInput";
-import { MessageList } from "./MessageList";
+import { ContactsModal } from "@/components/chat/dialogs/ContactsModal";
+import { EmptyState } from "@/components/chat/shared/EmptyState";
+import { MessageInput } from "@/components/chat/composer/MessageInput";
+import { MessageList } from "@/components/chat/messages/MessageList";
 import { Button } from "@/components/ui/button";
 import { useChatStore } from "@/stores/chat.store";
 

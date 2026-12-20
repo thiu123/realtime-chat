@@ -26,7 +26,11 @@ Alias import: `@/*` trỏ tới `src/*`.
 ## Cấu trúc `src/`
 
 - `app/` — route (`/`, `/login`, `/signup`), `layout.tsx`, `globals.css`, `tokens.css`, `base.css`
-- `components/chat/` — toàn bộ giao diện chat (sidebar, danh sách tin, ô nhập, modal...)
+- `components/chat/` — toàn bộ giao diện chat, chia thư mục con theo khu vực màn hình:
+  - `layout/` (`TopBar`, `CurrentUserMenu`, `ChatLoadingScreen`), `sidebar/` (`AppSidebar`, `ConversationItem`, `ChannelsMenu`, `MessageSearchResults`)
+  - `conversation/` (`ChatPanel`, `ChatHeader`, `ChatNotice`), `messages/` (`MessageList`, `MessageRow`, `MessageActions`, `MessageEditor`, `ReactionBar`, `ReactionPicker`), `composer/` (`MessageInput`, `TypingIndicator`)
+  - `attachments/` (thẻ/preview file và ảnh, `ImageLightbox`), `details/` (`UserDetailPanel`, `ChannelDetailPanel`, `DetailsPanelHeader`)
+  - `dialogs/` (`ChatDialogs` và mọi hộp thoại/modal), `shared/` (khối dùng chung trong chat: `ChatAvatar`, `ChannelIcon`, `EmptyState`, `HighlightedText`, `SnippetListItem`, `EmojiPicker*`)
 - `components/auth/` — các mảnh dùng chung cho trang đăng nhập và đăng ký
 - `components/ui/` — nút, input, dialog, `form-error`... theo kiểu shadcn; dùng được ở mọi nơi. Thiếu component nào thì thêm bằng `npx shadcn add <tên>`
 - `hooks/` — logic gắn với giao diện (`useChatSocket`, `useChatData`, `useChatActions`, `useChatParticipants`, `useRequireAuth`...). Thêm: `useMessageSearch` (tìm trong nội dung tin, debounce), `useJumpToMessage` (+ hàm `jumpToMessage`: mở đoạn chat, tải lùi tin cũ, cuộn, làm nổi bật), `useSavedActions` (`saveMessage`/`unsaveMessage`), `useModerationActions` (`blockUser`/`unblockUser`/`reportUser`)
@@ -38,6 +42,7 @@ Alias import: `@/*` trỏ tới `src/*`.
 - `types/` — `api.ts` (hình dạng dữ liệu backend), `chat.ts` (kiểu của UI)
 
 Quy ước:
+- Component mới của chat đặt vào thư mục con đúng khu vực; không thả file thẳng vào `components/chat/`. Trong cùng thư mục import bằng `./Tên`, khác thư mục import bằng `@/components/chat/<thư-mục>/Tên`. Thư mục con chỉ phụ thuộc `shared/` và `ui/`, không đặt thứ chung vào thư mục của khu vực khác.
 - Tên file component trùng tên component nó export (`ChatAvatar.tsx` export `ChatAvatar`); riêng `components/ui/` viết thường kiểu shadcn.
 - Chiều phụ thuộc: `app` → `components` → `hooks` → `services` / `stores` → `lib` → `types`. `components/chat` và `components/auth` không import lẫn nhau; thứ dùng chung đặt ở `components/ui` hoặc `lib`.
 - Kiểu dữ liệu dùng ở nhiều nơi đặt trong `types/`, không khai báo trong store hay service.
