@@ -1,7 +1,3 @@
-/**
- * Khung xương của cả màn hình chat trong lúc tải danh sách cuộc trò chuyện lần đầu:
- * thanh trên, sidebar và khung tin nhắn đúng vị trí thật, để lúc dữ liệu về không bị giật bố cục.
- */
 export function ChatLoadingScreen() {
   return (
     <div

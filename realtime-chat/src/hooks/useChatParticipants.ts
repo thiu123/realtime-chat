@@ -2,17 +2,32 @@
 
 import { useAuthStore } from "@/stores/auth.store";
 import { useChatStore } from "@/stores/chat.store";
+import type { User } from "@/types/chat";
 
-/**
- * Hai người trong đoạn chat 1-1 đang mở: mình (`me`) và người kia (`other`).
- * Có thể là undefined trong lúc chưa đăng nhập xong hoặc chưa chọn đoạn chat nào.
- *
- * Gom vào một hook vì dòng tin, chip reaction, ô nhập tin... đều cần biết "ai là ai",
- * và tự đọc store thì không ai phải chuyền thông tin này xuống qua props.
- */
+type Member = Pick<User, "id" | "name"> & { avatar?: string };
+
+const FORMER_MEMBER = { name: "Former member", avatar: "" };
+
+// `other` chỉ có ở chat 1-1; ở channel dùng `findMember` để tra người gửi theo id.
 export function useChatParticipants() {
   const me = useAuthStore((state) => state.user) ?? undefined;
-  const other = useChatStore((state) => state.activeConversation()?.user);
+  const conversation = useChatStore((state) => state.activeConversation());
 
-  return { me, other };
+  const findMember = (userId: string): Member => {
+    if (userId === me?.id) return me;
+    return (
+      conversation?.members.find((member) => member.id === userId) ?? {
+        id: userId,
+        ...FORMER_MEMBER,
+      }
+    );
+  };
+
+  return {
+    me,
+    other: conversation?.user,
+    conversation,
+    isChannel: conversation?.type === "channel",
+    findMember,
+  };
 }

@@ -31,6 +31,9 @@ describe('AuthService: refresh token và đổi mật khẩu', () => {
     updatePassword: jest.fn(),
   };
   const jwtService = { sign: jest.fn(() => 'access-token') };
+  const conversationsService = {
+    joinDefaultChannel: jest.fn().mockResolvedValue(undefined),
+  };
   const refreshRepository = {
     findOne: jest.fn(),
     update: jest.fn(),
@@ -50,6 +53,7 @@ describe('AuthService: refresh token và đổi mật khẩu', () => {
       usersService as never,
       jwtService as never,
       refreshRepository as never,
+      conversationsService as never,
     );
   });
 
@@ -224,7 +228,6 @@ describe('AuthService: refresh token và đổi mật khẩu', () => {
       );
       expect(result.access_token).toBe('access-token');
       expect(result.refresh_token).toEqual(expect.any(String));
-      // Không lộ mật khẩu trong dữ liệu trả về.
       expect(JSON.stringify(result)).not.toContain('password');
     });
   });

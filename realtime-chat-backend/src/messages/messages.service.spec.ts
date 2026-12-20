@@ -4,9 +4,7 @@ import { LessThan } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { MessagesService } from './messages.service';
 
-// @nestjs/typeorm v12 chỉ có bản ESM nên jest (đang chạy CommonJS) không đọc được.
-// Service chỉ dùng mỗi decorator InjectRepository từ đó; test tự truyền repository giả
-// vào constructor nên thay decorator bằng hàm rỗng là đủ.
+// @nestjs/typeorm chỉ có bản ESM nên jest không đọc được; thay decorator InjectRepository bằng hàm rỗng.
 jest.mock('@nestjs/typeorm', () => ({
   InjectRepository: () => () => undefined,
 }));
@@ -14,7 +12,6 @@ jest.mock('@nestjs/typeorm', () => ({
 const CONVERSATION_ID = '11111111-1111-4111-8111-111111111111';
 const CURSOR_ID = '22222222-2222-4222-8222-222222222222';
 
-/** Tạo n tin giả xếp MỚI -> CŨ, đúng thứ tự mà `find(order: DESC)` trả về. */
 function newestFirst(count: number) {
   return Array.from({ length: count }, (_, index) => ({
     id: `msg-${count - index}`,
@@ -43,7 +40,7 @@ describe('MessagesService.findByConversation', () => {
   });
 
   it('lấy dư 1 tin: đủ limit + 1 thì hasMore = true, bỏ tin dư và xếp cũ -> mới', async () => {
-    messageRepository.find.mockResolvedValue(newestFirst(4)); // msg-4 ... msg-1
+    messageRepository.find.mockResolvedValue(newestFirst(4));
 
     const result = await service.findByConversation(CONVERSATION_ID, {
       limit: 3,
@@ -56,7 +53,6 @@ describe('MessagesService.findByConversation', () => {
       }),
     );
     expect(result.hasMore).toBe(true);
-    // msg-1 là tin dư (cũ nhất) bị bỏ; còn lại đảo thành cũ -> mới.
     expect(result.messages.map((message) => message.id)).toEqual([
       'msg-2',
       'msg-3',
@@ -96,7 +92,6 @@ describe('MessagesService.findByConversation', () => {
 
     await service.findByConversation(CONVERSATION_ID, { before: CURSOR_ID });
 
-    // Mốc phải thuộc đúng cuộc trò chuyện này.
     expect(messageRepository.findOne).toHaveBeenCalledWith({
       where: { id: CURSOR_ID, conversationId: CONVERSATION_ID },
     });

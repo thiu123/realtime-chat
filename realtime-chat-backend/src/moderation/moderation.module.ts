@@ -12,7 +12,6 @@ import { ModerationService } from './moderation.service';
 @Module({
   imports: [
     TypeOrmModule.forFeature([UserBlock, UserReport, User]),
-    // Báo cáo kèm tin nhắn cần đọc tin và kiểm tra người báo cáo có thuộc cuộc trò chuyện.
     MessagesModule,
     ConversationsModule,
   ],

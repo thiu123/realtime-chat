@@ -1,9 +1,7 @@
 interface FormErrorProps {
-  /** Không có lỗi thì truyền chuỗi rỗng, component tự ẩn. */
   message?: string;
 }
 
-/** Khung báo lỗi của form (đăng nhập, đăng ký, đặt trạng thái...). */
 export function FormError({ message }: FormErrorProps) {
   if (!message) return null;
 

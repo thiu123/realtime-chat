@@ -7,17 +7,11 @@ import { formatFileSize } from "@/lib/files";
 
 interface FileAttachmentPreviewProps {
   name: string;
-  /** Dung lượng, byte. */
   size: number;
-  /** 0-100 khi đang tải lên; bỏ trống nghĩa là đã tải xong. */
   progress?: number;
   onRemove: () => void;
 }
 
-/**
- * Thẻ file nằm trong khung soạn tin: tên, dung lượng, và thanh tiến trình lúc đang tải lên.
- * Bấm nút X khi đang tải thì huỷ việc tải.
- */
 export function FileAttachmentPreview({
   name,
   size,
@@ -43,7 +37,6 @@ export function FileAttachmentPreview({
               aria-valuenow={progress}
               className="mt-1.5 h-1 overflow-hidden rounded-full bg-paper-3"
             >
-              {/* Chỉ animate transform (scaleX) theo quy ước, không animate width. */}
               <div
                 className="h-full origin-left bg-accent-2 transition-transform duration-[var(--dur-micro)]"
                 style={{ transform: `scaleX(${progress / 100})` }}

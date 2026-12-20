@@ -6,16 +6,11 @@ import { FileTypeIcon } from "./FileTypeIcon";
 import { formatFileSize } from "@/lib/files";
 import type { Message } from "@/types/chat";
 
-/**
- * Thẻ file đính kèm trong một tin nhắn: icon theo loại file, tên, dung lượng, bấm để tải.
- * Server trả file không phải ảnh kèm header tải xuống nên bấm vào là tải về, không mở trong tab.
- */
 export function FileAttachmentCard({ message }: { message: Message }) {
   if (!message.fileUrl) return null;
 
   const name = message.fileName ?? "File";
-  // `download` của thẻ <a> bị trình duyệt bỏ qua khi file ở origin khác (API cổng 5000, web cổng 3000),
-  // nên tên gốc phải đi theo `?name=` để server đặt đúng tên file lúc tải về (không thì ra tên uuid).
+  // `download` bị bỏ qua khi khác origin nên tên gốc đi theo `?name=` để server đặt đúng tên file.
   const href = `${message.fileUrl}?name=${encodeURIComponent(name)}`;
 
   return (

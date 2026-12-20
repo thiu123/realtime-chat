@@ -8,25 +8,15 @@ import { searchMessages } from "@/services/chat.service";
 import { useChatStore } from "@/stores/chat.store";
 import type { MessageSnippet } from "@/types/chat";
 
-/** Chờ người dùng ngừng gõ bấy nhiêu mili-giây rồi mới hỏi server, khỏi gửi một request cho mỗi phím. */
 const DEBOUNCE_MS = 300;
 
 interface SearchOutcome {
-  /** Từ khoá mà kết quả này trả lời. */
   query: string;
   results: MessageSnippet[];
   error: boolean;
 }
 
-/**
- * Tìm trong NỘI DUNG tin nhắn theo từ khoá ở ô tìm trên thanh trên cùng (`chat.store.searchKeyword`).
- *
- * - Đợi ngừng gõ ~300ms rồi mới gọi server.
- * - Gõ tiếp thì huỷ request cũ (AbortController) và bỏ kết quả của nó, nên kết quả cũ không bao giờ
- *   ghi đè kết quả mới dù về muộn.
- * - "Đang tìm" được suy ra từ việc kết quả đang giữ chưa phải của từ khoá hiện tại, nên không phải
- *   gọi setState trực tiếp trong effect.
- */
+// Gõ tiếp thì huỷ request cũ và bỏ kết quả của nó để kết quả cũ về muộn không ghi đè kết quả mới. "Đang tìm" suy ra từ việc kết quả đang giữ chưa phải của từ khoá hiện tại, nên không gọi setState trực tiếp trong effect.
 export function useMessageSearch() {
   const keyword = useChatStore((state) => state.searchKeyword);
   const query = normalizeSearchKeyword(keyword);

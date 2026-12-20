@@ -1,4 +1,3 @@
-/** Dữ liệu bảng chọn emoji: là nội dung người dùng chèn vào tin nhắn, không phải icon giao diện. */
 export const EMOJI_GROUPS = [
   {
     name: "Smileys",
@@ -53,7 +52,6 @@ export const EMOJI_GROUPS = [
   },
 ];
 
-/** Trạng thái gợi ý ở hộp thoại "Set a status" (nội dung người dùng chọn, không phải icon giao diện). */
 export const STATUS_PRESETS = [
   { emoji: "📅", text: "In a meeting" },
   { emoji: "🚌", text: "Commuting" },
@@ -62,5 +60,4 @@ export const STATUS_PRESETS = [
   { emoji: "🏡", text: "Working remotely" },
 ] as const;
 
-/** Ba emoji thả nhanh ngay trên thanh công cụ của tin nhắn, khỏi mở cả bảng chọn. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😂"] as const;

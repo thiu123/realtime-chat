@@ -3,7 +3,7 @@ import { QueryFailedError } from 'typeorm';
 
 import { MessagesService } from './messages.service';
 
-// Xem giải thích ở messages.service.spec.ts: @nestjs/typeorm v12 là ESM nên jest không đọc được.
+// @nestjs/typeorm chỉ có bản ESM nên jest không đọc được; thay decorator InjectRepository bằng hàm rỗng.
 jest.mock('@nestjs/typeorm', () => ({
   InjectRepository: () => () => undefined,
 }));
@@ -12,7 +12,6 @@ const MESSAGE_ID = '11111111-1111-4111-8111-111111111111';
 const ME = '22222222-2222-4222-8222-222222222222';
 const OTHER = '33333333-3333-4333-8333-333333333333';
 
-/** Một dòng reaction giả, đủ các cột mà service đọc. */
 const reaction = (userId: string, emoji: string) => ({
   messageId: MESSAGE_ID,
   userId,
@@ -49,8 +48,8 @@ describe('MessagesService.toggleReaction', () => {
   it('chưa thả thì thêm dòng mới, người gửi lấy từ tham số chứ không từ nơi nào khác', async () => {
     const after = [reaction(ME, '👍')];
     reactionRepository.find
-      .mockResolvedValueOnce([]) // trạng thái trước khi thả
-      .mockResolvedValueOnce(after); // danh sách trả về sau khi thả
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(after);
 
     const result = await service.toggleReaction(MESSAGE_ID, ME, '👍');
 
@@ -95,14 +94,12 @@ describe('MessagesService.toggleReaction', () => {
       reaction(OTHER, String.fromCodePoint(0x1f600 + index)),
     );
 
-    // Loại thứ 21: bị chặn.
     reactionRepository.find.mockResolvedValueOnce(twentyKinds);
     await expect(
       service.toggleReaction(MESSAGE_ID, ME, '🎉'),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(reactionRepository.save).not.toHaveBeenCalled();
 
-    // Cùng loại đã có: không tăng số loại nên được phép.
     reactionRepository.find
       .mockResolvedValueOnce(twentyKinds)
       .mockResolvedValueOnce(twentyKinds);

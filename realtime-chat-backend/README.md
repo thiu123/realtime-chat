@@ -17,7 +17,7 @@ npm run start:dev     # có hot reload
 Cần MySQL 8.0 trở lên. Tạo sẵn một database rỗng (bảng sẽ được tự tạo khi chạy lần đầu):
 
 ```sql
-CREATE DATABASE realtime_chat CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE slack_clone CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
 Sao chép `.env.example` thành `.env` ở thư mục gốc của backend rồi điền thông tin kết nối:
@@ -31,7 +31,7 @@ DB_HOST=localhost
 DB_PORT=3306
 DB_USERNAME=root
 DB_PASSWORD=mat-khau-mysql-cua-ban
-DB_NAME=realtime_chat
+DB_NAME=slack_clone
 ```
 
 Kiểm tra server đã sống chưa: mở `http://localhost:5000/api/health`.

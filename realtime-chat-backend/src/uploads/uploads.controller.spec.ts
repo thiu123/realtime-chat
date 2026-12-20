@@ -23,7 +23,6 @@ jest.mock('@nestjs/typeorm', () => ({
 
 const ALICE = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', email: 'a@test' };
 
-/** Chạy multer + ghi đĩa thật (vào thư mục tạm) qua HTTP để kiểm tra cấu hình upload. */
 describe('UploadsController', () => {
   let app: INestApplication<App>;
   let token: string;
@@ -129,7 +128,6 @@ describe('UploadsController', () => {
     expect(body.isImage).toBe(false);
     expect(readdirSync(uploadDir)).toHaveLength(1);
 
-    // Tải về KHÔNG cần token (để dùng được trong thẻ <img> / liên kết).
     const download = await request(app.getHttpServer())
       .get(`${body.url}?name=${encodeURIComponent('Báo cáo quý 4.pdf')}`)
       .expect(200);

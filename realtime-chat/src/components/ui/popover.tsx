@@ -17,10 +17,7 @@ function PopoverTrigger({
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
 }
 
-/**
- * Nội dung được vẽ ra ngoài cây DOM (portal) và tự đổi phía mở khi gần mép màn hình,
- * nên không bị cắt bởi khung cuộn của danh sách tin nhắn.
- */
+/** Portal + tự đổi phía mở để không bị cắt bởi khung cuộn của danh sách tin nhắn. */
 function PopoverContent({
   className,
   align = "center",

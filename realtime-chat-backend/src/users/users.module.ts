@@ -6,11 +6,10 @@ import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
 @Module({
-  // forFeature: đăng ký entity User để inject được repository vào service.
+  // Không import AuthModule: AuthModule đã import UsersModule nên sẽ thành vòng tròn.
   imports: [TypeOrmModule.forFeature([User])],
   controllers: [UsersController],
   providers: [UsersService],
-  // exports: cho phép module khác (AuthModule) dùng lại UsersService.
   exports: [UsersService],
 })
 export class UsersModule {}

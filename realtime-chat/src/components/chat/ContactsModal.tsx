@@ -17,18 +17,12 @@ import { Input } from "@/components/ui/input";
 import { useStartChat } from "@/hooks/useStartChat";
 import { useChatStore } from "@/stores/chat.store";
 
-/**
- * Hộp thoại chọn người để nhắn tin mới. Chọn xong thì mở luôn đoạn chat với người đó.
- *
- * `children` là nút mở hộp thoại; bỏ trống thì dùng nút "+" nhỏ ở tiêu đề mục Direct messages.
- */
 export function ContactsModal({ children }: { children?: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [keyword, setKeyword] = useState("");
   const users = useChatStore((state) => state.users);
   const startChat = useStartChat();
 
-  // Mỗi lần mở lại thì xoá ô tìm kiếm cũ.
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);
     if (open) setKeyword("");

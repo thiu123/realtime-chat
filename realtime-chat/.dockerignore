@@ -1,0 +1,10 @@
+node_modules
+.next
+.env
+.env.*
+.git
+.hallmark
+Dockerfile
+.dockerignore
+*.log
+tsconfig.tsbuildinfo

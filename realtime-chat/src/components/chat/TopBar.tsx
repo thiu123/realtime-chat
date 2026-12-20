@@ -7,16 +7,10 @@ import { CurrentUserMenu } from "./CurrentUserMenu";
 import { useChatStore } from "@/stores/chat.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/**
- * Thanh trên cùng: tên ứng dụng, ô tìm kiếm ở giữa và menu tài khoản.
- * Ctrl+K hoặc ⌘K đưa con trỏ vào ô tìm kiếm.
- */
 export function TopBar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const keyword = useChatStore((state) => state.searchKeyword);
   const setKeyword = useChatStore((state) => state.setSearchKeyword);
-  // Màn hình nhỏ chỉ hiện một cột: nút menu bật/tắt danh sách chat, còn focus vào ô tìm kiếm
-  // thì chuyển sang danh sách chat để thấy kết quả lọc.
   const toggleMobileList = useUiStore((state) => state.toggleMobileList);
   const setMobileListOpen = useUiStore((state) => state.setMobileListOpen);
 
@@ -64,7 +58,6 @@ export function TopBar() {
           autoComplete="off"
           aria-label="Search messages and people"
           aria-keyshortcuts="Control+K Meta+K"
-          // Ghi phím tắt ngay trong gợi ý, không thì người dùng không biết là có.
           placeholder="Search messages and people (Ctrl+K)"
           value={keyword}
           onFocus={() => setMobileListOpen(true)}

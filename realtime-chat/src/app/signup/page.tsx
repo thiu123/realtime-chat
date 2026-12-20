@@ -13,7 +13,6 @@ import { useRedirectIfAuthenticated } from "@/hooks/useRequireAuth";
 import { getErrorMessage } from "@/lib/errors";
 import { signup } from "@/services/auth.service";
 
-/** Backend đang yêu cầu mật khẩu tối thiểu 6 ký tự (CreateUserDto). */
 const MIN_PASSWORD_LENGTH = 6;
 
 export default function SignupPage() {
@@ -46,7 +45,6 @@ export default function SignupPage() {
     setIsLoading(true);
     try {
       await signup({ name, email, password });
-      // Đăng ký xong quay về trang đăng nhập để vào bằng tài khoản vừa tạo.
       router.replace("/login");
     } catch (caught) {
       setError(getErrorMessage(caught, "Đăng ký thất bại. Thử lại nhé!"));

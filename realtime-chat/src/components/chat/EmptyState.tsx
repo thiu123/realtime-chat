@@ -7,17 +7,11 @@ interface EmptyStateProps {
   icon: LucideIcon;
   title: string;
   description: string;
-  /** Hành động duy nhất giúp lấp đầy khoảng trống này. */
   action?: ReactNode;
-  /** Dùng trên nền tối (sidebar). */
   onBoard?: boolean;
   className?: string;
 }
 
-/**
- * Khối "chưa có gì ở đây": nói rõ thứ gì sẽ xuất hiện và việc cần làm để có nó.
- * Dùng khi chưa chọn cuộc trò chuyện, chưa có tin nhắn, hoặc tìm không ra kết quả.
- */
 export function EmptyState({
   icon: Icon,
   title,

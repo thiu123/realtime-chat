@@ -2,8 +2,6 @@ import { create } from "zustand";
 
 import type { User } from "@/types/chat";
 
-/** Những người mình đã chặn. Chặn là hai chiều: cả hai đều không nhắn được cho nhau. */
-
 interface ModerationState {
   blockedUsers: User[];
 }
@@ -38,7 +36,6 @@ export const useModerationStore = create<ModerationState & ModerationActions>(
   }),
 );
 
-/** Mình có đang chặn người này không? */
 export const selectIsBlocked = (userId: string | undefined) => (
   state: ModerationState,
 ) => Boolean(userId) && state.blockedUsers.some((user) => user.id === userId);

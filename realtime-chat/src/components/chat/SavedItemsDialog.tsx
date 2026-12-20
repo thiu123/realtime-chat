@@ -18,10 +18,6 @@ import { useChatStore } from "@/stores/chat.store";
 import { useSavedStore } from "@/stores/saved.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/**
- * "Saved items": các tin mình đã lưu để xem sau, từ mọi đoạn chat (riêng tư, người kia không thấy).
- * Bấm một tin để nhảy tới nó, hoặc bỏ lưu ngay tại đây.
- */
 export function SavedItemsDialog() {
   const open = useUiStore((state) => state.savedDialogOpen);
   const setOpen = useUiStore((state) => state.setSavedDialogOpen);
@@ -56,15 +52,20 @@ export function SavedItemsDialog() {
         ) : (
           <ul className="max-h-[60vh] space-y-2 overflow-y-auto">
             {items.map(({ messageId, message }) => {
-              const partner = conversations.find(
+              const source = conversations.find(
                 (conversation) => conversation.id === message.conversationId,
-              )?.user.name;
+              );
+              const subtitle = !source
+                ? undefined
+                : source.type === "channel"
+                  ? `Message in #${source.name}`
+                  : `Direct message with ${source.name}`;
 
               return (
                 <SnippetListItem
                   key={messageId}
                   snippet={message}
-                  subtitle={partner ? `Direct message with ${partner}` : undefined}
+                  subtitle={subtitle}
                   onOpen={() => {
                     setOpen(false);
                     jumpToMessage(message.conversationId, messageId);

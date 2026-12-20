@@ -19,10 +19,10 @@ import { changePassword } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/** Khớp backend (CreateUserDto): mật khẩu tối thiểu 6 ký tự. */
+/** Khớp CreateUserDto ở backend. */
 const MIN_PASSWORD_LENGTH = 6;
 
-/** Form nằm riêng một component để mỗi lần mở lại, các ô tự trống (xem StatusDialog). */
+/** Tách riêng để mỗi lần mở lại, các ô tự trống. */
 function ChangePasswordForm() {
   const setPasswordDialogOpen = useUiStore((state) => state.setPasswordDialogOpen);
   const showNotice = useUiStore((state) => state.showNotice);
@@ -50,8 +50,7 @@ function ChangePasswordForm() {
     setIsSaving(true);
     try {
       const auth = await changePassword({ currentPassword, newPassword });
-      // Server đã thu hồi mọi refresh token cũ (kể cả của phiên này): bắt buộc lưu cặp mới,
-      // không thì lần làm mới token kế tiếp sẽ bị từ chối và đá ra trang đăng nhập.
+      // Server đã thu hồi refresh token cũ: phải lưu cặp mới, không thì lần refresh sau bị đá ra login.
       setTokens(auth.access_token, auth.refresh_token);
       showNotice("Password changed. Other devices were signed out.");
       setPasswordDialogOpen(false);
@@ -122,7 +121,6 @@ function ChangePasswordForm() {
   );
 }
 
-/** Hộp thoại đổi mật khẩu, mở từ menu tài khoản. Mở/đóng qua `passwordDialogOpen` ở ui.store. */
 export function ChangePasswordDialog() {
   const open = useUiStore((state) => state.passwordDialogOpen);
   const onOpenChange = useUiStore((state) => state.setPasswordDialogOpen);

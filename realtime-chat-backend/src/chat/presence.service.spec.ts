@@ -1,9 +1,5 @@
 import { PresenceService } from './presence.service';
 
-/**
- * PresenceService không phụ thuộc database nên test được trực tiếp,
- * không cần dựng TestingModule của NestJS.
- */
 describe('PresenceService', () => {
   let presenceService: PresenceService;
 

@@ -3,7 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Message, MessageType } from './entities/message.entity';
 import { MessagesService } from './messages.service';
 
-// @nestjs/typeorm chỉ có bản ESM nên jest không đọc được; xem giải thích ở messages.service.spec.ts.
+// @nestjs/typeorm chỉ có bản ESM nên jest không đọc được; thay decorator InjectRepository bằng hàm rỗng.
 jest.mock('@nestjs/typeorm', () => ({
   InjectRepository: () => () => undefined,
 }));
@@ -186,7 +186,6 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
       )[0][0] as {
         where: Array<{ content?: { value: string } }>;
       };
-      // Đã bỏ khoảng trắng hai đầu; mỗi % _ \ đều có thêm dấu \ phía trước.
       expect(options.where[0].content?.value).toBe('%50\\%\\_a\\\\b%');
     });
 
@@ -206,7 +205,6 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
       expect(options.where[0]).toHaveProperty('content');
       expect(options.where[1]).toHaveProperty('fileName');
       expect(options.take).toBe(50);
-      // Không lấy cột imageUrl (có thể là cả ảnh base64).
       expect(options.select).not.toHaveProperty('imageUrl');
     });
   });
@@ -298,8 +296,8 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
         createdAt: new Date(),
       });
       messageRepository.find.mockResolvedValue([
-        read('m1', [ME]), // mình đã đọc -> chuyển về chưa đọc
-        read('m2', []), // vốn chưa đọc -> bỏ qua
+        read('m1', [ME]),
+        read('m2', []),
         read('m3', [OTHER, ME]),
       ]);
 

@@ -24,13 +24,10 @@ const REASONS: { value: ReportReason; label: string }[] = [
   { value: "other", label: "Something else" },
 ];
 
-/** Khớp giới hạn của backend cho ô ghi chú. */
+/** Khớp giới hạn của backend. */
 const MAX_DETAILS_LENGTH = 500;
 
-/**
- * Phần form nằm riêng một component: Radix chỉ gắn nội dung hộp thoại khi đang mở, nên mỗi lần mở
- * lại form tự về trạng thái trống, không cần useEffect để reset.
- */
+/** Tách riêng vì Radix chỉ gắn nội dung khi mở: mỗi lần mở lại form tự trống, không cần useEffect reset. */
 function ReportForm() {
   const target = useUiStore((state) => state.reportTarget);
   const closeReport = useUiStore((state) => state.closeReport);
@@ -118,10 +115,6 @@ function ReportForm() {
   );
 }
 
-/**
- * Báo cáo một người (hoặc một tin của họ). Mở bằng `openReport(...)` ở ui.store, từ panel chi tiết
- * hoặc menu "More" của tin nhắn.
- */
 export function ReportDialog() {
   const open = useUiStore((state) => state.reportOpen);
   const closeReport = useUiStore((state) => state.closeReport);

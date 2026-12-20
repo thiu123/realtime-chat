@@ -9,11 +9,6 @@ interface EmojiPickerPanelProps {
   onEmojiSelect: (emoji: string) => void;
 }
 
-/**
- * Phần ruột của bảng chọn emoji: hàng tab theo nhóm + lưới emoji.
- * Chỉ lo nội dung; khung bao, vị trí và việc đóng/mở do nơi dùng quyết định
- * (ô nhập tin dùng EmojiPickerButton, thả reaction dùng ReactionPickerButton).
- */
 export function EmojiPickerPanel({ onEmojiSelect }: EmojiPickerPanelProps) {
   const [activeGroup, setActiveGroup] = useState(0);
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { Bookmark, ChevronDown, Inbox, Plus, Search } from "lucide-react";
+import { Bookmark, ChevronDown, Inbox, Search } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { ChannelsMenu } from "./ChannelsMenu";
 import { ContactsModal } from "./ContactsModal";
 import { ConversationItem } from "./ConversationItem";
 import { MessageSearchResults } from "./MessageSearchResults";
@@ -13,7 +14,6 @@ import { useSavedStore } from "@/stores/saved.store";
 import { useUiStore } from "@/stores/ui.store";
 import type { Conversation } from "@/types/chat";
 
-/** Lọc theo ô tìm kiếm ở thanh trên + chế độ chỉ xem tin chưa đọc. */
 function filterConversations(
   conversations: Conversation[],
   keyword: string,
@@ -24,7 +24,7 @@ function filterConversations(
   return conversations.filter((conversation) => {
     const matchesKeyword =
       !normalized ||
-      conversation.user.name.toLowerCase().includes(normalized) ||
+      conversation.name.toLowerCase().includes(normalized) ||
       conversation.lastMessage.toLowerCase().includes(normalized);
 
     return matchesKeyword && (!unreadOnly || conversation.unreadCount > 0);
@@ -33,12 +33,10 @@ function filterConversations(
 
 interface SectionProps {
   title: string;
-  /** Nút nhỏ ở bên phải tiêu đề mục (ví dụ "+"). */
   action?: ReactNode;
   children: ReactNode;
 }
 
-/** Một mục thu gọn được của sidebar, kiểu "Channels" / "Direct messages" của Slack. */
 function Section({ title, action, children }: SectionProps) {
   const [open, setOpen] = useState(true);
 
@@ -68,7 +66,6 @@ function Section({ title, action, children }: SectionProps) {
   );
 }
 
-/** Cột trái: mục Unreads, Saved items, Channels (chưa có), Direct messages và (khi đang tìm) Messages. */
 export function AppSidebar() {
   const [unreadOnly, setUnreadOnly] = useState(false);
 
@@ -77,13 +74,29 @@ export function AppSidebar() {
   const savedCount = useSavedStore((state) => state.items.length);
   const setSavedDialogOpen = useUiStore((state) => state.setSavedDialogOpen);
 
-  const visibleConversations = useMemo(
-    () => filterConversations(conversations, keyword, unreadOnly),
-    [conversations, keyword, unreadOnly],
+  const setBrowseChannelsOpen = useUiStore(
+    (state) => state.setBrowseChannelsOpen,
   );
 
-  // Đoạn chat đã tắt thông báo không tính vào số trên nút Unreads (khớp với số trên tiêu đề tab),
-  // nhưng vẫn hiện trong danh sách khi bấm Unreads để không bỏ sót tin.
+  const { channels, directs } = useMemo(() => {
+    const visible = filterConversations(conversations, keyword, unreadOnly);
+
+    return {
+      channels: visible
+        .filter((conversation) => conversation.type === "channel")
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      directs: visible.filter((conversation) => conversation.type === "direct"),
+    };
+  }, [conversations, keyword, unreadOnly]);
+
+  const hasChannels = conversations.some(
+    (conversation) => conversation.type === "channel",
+  );
+  const hasDirects = conversations.some(
+    (conversation) => conversation.type === "direct",
+  );
+
+  // Chat tắt thông báo không tính vào số Unreads nhưng vẫn hiện khi bấm Unreads để không bỏ sót tin.
   const mutedConversations = useNotificationStore(
     (state) => state.mutedConversations,
   );
@@ -92,11 +105,10 @@ export function AppSidebar() {
       conversation.unreadCount > 0 && !mutedConversations[conversation.id],
   ).length;
 
-  const emptyMessage = (() => {
-    if (conversations.length === 0) return "No direct messages yet.";
-    if (unreadOnly && !keyword.trim()) return "You’re all caught up.";
-    return `Nothing matches “${keyword.trim()}”.`;
-  })();
+  const filteredEmptyMessage =
+    unreadOnly && !keyword.trim()
+      ? "You’re all caught up."
+      : `Nothing matches “${keyword.trim()}”.`;
 
   return (
     <nav
@@ -135,32 +147,43 @@ export function AppSidebar() {
           {savedCount > 0 && <span className="fig text-xs">{savedCount}</span>}
         </button>
 
-        <Section
-          title="Channels"
-          action={
-            <button
-              type="button"
-              disabled
-              title="Channels are coming soon"
-              aria-label="Add a channel (coming soon)"
-              className="flex size-6 cursor-not-allowed items-center justify-center rounded-md text-board-muted opacity-55"
-            >
-              <Plus className="size-4" />
-            </button>
-          }
-        >
-          <p className="px-2 py-1 text-sm text-board-muted">
-            Channels aren’t available yet. Direct messages work today.
-          </p>
+        <Section title="Channels" action={<ChannelsMenu />}>
+          {channels.length === 0 ? (
+            <div className="space-y-2 px-2 py-1">
+              <p className="text-sm text-board-muted">
+                {hasChannels
+                  ? filteredEmptyMessage
+                  : "You haven’t joined any channels."}
+              </p>
+              {!hasChannels && (
+                <button
+                  type="button"
+                  onClick={() => setBrowseChannelsOpen(true)}
+                  className="flex h-8 cursor-pointer items-center gap-2 rounded-md bg-board-2 px-3 text-sm font-medium text-board-type transition-colors duration-[var(--dur-micro)] hover:bg-board-3 focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <Search aria-hidden="true" className="size-4" />
+                  Browse channels
+                </button>
+              )}
+            </div>
+          ) : (
+            <ul className="space-y-0.5">
+              {channels.map((conversation) => (
+                <li key={conversation.id}>
+                  <ConversationItem conversation={conversation} />
+                </li>
+              ))}
+            </ul>
+          )}
         </Section>
 
         <Section title="Direct messages" action={<ContactsModal />}>
-          {visibleConversations.length === 0 ? (
+          {directs.length === 0 ? (
             <div className="space-y-2 px-2 py-1">
               <p className="text-sm text-board-muted">
-                {emptyMessage}
+                {hasDirects ? filteredEmptyMessage : "No direct messages yet."}
               </p>
-              {conversations.length === 0 && (
+              {!hasDirects && (
                 <ContactsModal>
                   <button
                     type="button"
@@ -174,7 +197,7 @@ export function AppSidebar() {
             </div>
           ) : (
             <ul className="space-y-0.5">
-              {visibleConversations.map((conversation) => (
+              {directs.map((conversation) => (
                 <li key={conversation.id}>
                   <ConversationItem conversation={conversation} />
                 </li>
@@ -183,7 +206,6 @@ export function AppSidebar() {
           )}
         </Section>
 
-        {/* Đang tìm kiếm: ngoài việc lọc tên người ở trên, còn tìm trong nội dung tin nhắn. */}
         {keyword.trim() && (
           <Section title="Messages">
             <MessageSearchResults />

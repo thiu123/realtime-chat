@@ -8,18 +8,12 @@ import type { MessageSnippet } from "@/types/chat";
 
 interface SnippetListItemProps {
   snippet: MessageSnippet;
-  /** Dòng nhỏ phía dưới, ví dụ "in Direct message with Lan". */
   subtitle?: string;
-  /** Bấm vào dòng: thường là nhảy tới tin đó. */
   onOpen: () => void;
   removeLabel: string;
   onRemove: () => void;
 }
 
-/**
- * Một dòng trong danh sách tin ở hộp thoại (tin đã ghim, tin đã lưu): người gửi, giờ, vài dòng
- * nội dung, và nút bỏ ghim / bỏ lưu. Khối dùng chung nên nhận props như thẻ HTML.
- */
 export function SnippetListItem({
   snippet,
   subtitle,

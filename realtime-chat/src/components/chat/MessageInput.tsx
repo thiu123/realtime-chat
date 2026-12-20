@@ -24,27 +24,19 @@ import { selectActiveDraft, useChatStore } from "@/stores/chat.store";
 import { selectIsBlocked, useModerationStore } from "@/stores/moderation.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/** Ảnh hoặc file đã tải lên server xong, đang chờ gửi cùng tin nhắn. */
 interface Attachment {
   kind: "image" | "file";
-  /** Đường dẫn trên server ("/api/uploads/..."), đúng thứ cần gửi kèm tin. */
   url: string;
   name: string;
   size: number;
 }
 
-/** File đang tải lên. */
 interface PendingUpload {
   name: string;
   size: number;
-  /** 0-100. */
   progress: number;
 }
 
-/**
- * Thay cho ô soạn tin khi mình đã chặn người kia: chặn là hai chiều, server sẽ từ chối tin gửi đi,
- * nên nói thẳng ra thay vì để người dùng gõ rồi nhận lỗi.
- */
 function BlockedNotice() {
   const { other } = useChatParticipants();
   const showNotice = useUiStore((state) => state.showNotice);
@@ -78,22 +70,14 @@ function BlockedNotice() {
   );
 }
 
-/**
- * Khung soạn tin kiểu Slack: một hộp có viền, ô nhập nhiều dòng và hàng nút ở dưới.
- *
- * - Chữ đang gõ lưu thành bản nháp theo từng đoạn chat (`chat.store.drafts`).
- * - Ô trống mà bấm ↑ thì mở sửa tin gần nhất của mình, giống Slack.
- * - Ảnh và file được tải lên server NGAY khi chọn (có thanh tiến trình); gửi tin chỉ kèm đường dẫn.
- * - Server từ chối tin (đã chặn nhau...) thì chữ và file được trả lại ô soạn kèm câu báo lỗi.
- *
- * ChatPanel gắn `key` theo đoạn chat nên mỗi lần đổi đoạn chat, component này được tạo
- * lại từ đầu: file đính kèm và lỗi của đoạn chat trước không bị mang sang.
- */
 export function MessageInput() {
-  const { me, other } = useChatParticipants();
+  const { me, other, conversation } = useChatParticipants();
   const { sendMessage, setTyping } = useChatActions();
-  // Tên người đang chat cùng, dùng cho gợi ý "Message …".
-  const recipientName = other?.name ?? "";
+  const recipientName = other
+    ? other.name
+    : conversation
+      ? `#${conversation.name}`
+      : "";
 
   const conversationId = useChatStore((state) => state.activeConversationId);
   const text = useChatStore(selectActiveDraft);
@@ -113,19 +97,16 @@ export function MessageInput() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  // Dùng để huỷ lần tải lên đang chạy (bấm X trên thẻ file, hoặc rời đoạn chat).
   const uploadAbortRef = useRef<AbortController | null>(null);
 
   const { handleInputChange, stopTyping } = useTypingNotifier(setTyping);
 
-  // Rời đoạn chat khi đang tải lên thì huỷ luôn, khỏi để file mồ côi trên server và khỏi tốn băng thông.
   useEffect(() => {
     const abortRef = uploadAbortRef;
     return () => abortRef.current?.abort();
   }, []);
 
-  // Sửa xong (hoặc huỷ) một tin thì đưa con trỏ về ô soạn tin. Chỉ làm khi focus đã "rơi"
-  // về <body> (ô sửa vừa biến mất), để không giật focus nếu người dùng đã bấm sang chỗ khác.
+  // Chỉ đưa focus về ô soạn khi nó đã rơi về <body>, để không giật focus nếu người dùng bấm sang chỗ khác.
   const wasEditingRef = useRef(isEditing);
   useEffect(() => {
     if (wasEditingRef.current && !isEditing && document.activeElement === document.body) {
@@ -134,7 +115,6 @@ export function MessageInput() {
     wasEditingRef.current = isEditing;
   }, [isEditing]);
 
-  // Đang tải lên thì chưa cho gửi: tin sẽ thiếu file.
   const canSend = Boolean((text.trim() || attachment) && !pendingUpload);
 
   const handleSend = async () => {
@@ -143,7 +123,6 @@ export function MessageInput() {
     const content = text.trim();
     const sending = attachment;
 
-    // Xoá ô soạn ngay cho cảm giác nhanh; thất bại thì trả lại bên dưới.
     setText("");
     setAttachment(null);
     setError("");
@@ -151,7 +130,6 @@ export function MessageInput() {
 
     try {
       if (sending?.kind === "image") {
-        // Ảnh có thể kèm chú thích, nên vẫn gửi cả phần chữ.
         await sendMessage(content, "image", { imageUrl: sending.url });
       } else if (sending) {
         await sendMessage(content, "file", {
@@ -163,8 +141,7 @@ export function MessageInput() {
         await sendMessage(content, "text");
       }
     } catch (caught) {
-      // Không để mất tin trong im lặng. Chỉ trả chữ lại nếu người dùng chưa gõ gì mới (không thì
-      // đè lên chữ mới của họ).
+      // Chỉ trả chữ lại nếu người dùng chưa gõ gì mới, không thì đè lên chữ của họ.
       if (!useChatStore.getState().drafts[conversationId]) {
         setDraft(conversationId, content);
       }
@@ -175,7 +152,6 @@ export function MessageInput() {
     }
   };
 
-  /** ↑ ở ô trống: mở ô sửa cho tin chữ gần nhất mình đã gửi trong đoạn chat này. */
   const editLastOwnMessage = () => {
     const lastOwn = useChatStore
       .getState()
@@ -192,7 +168,7 @@ export function MessageInput() {
   };
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    // Đang gõ dở bằng bộ gõ tiếng Việt/Nhật/Trung thì Enter là để chốt chữ, không phải gửi.
+    // Bộ gõ Việt/Nhật/Trung đang soạn dở thì Enter là chốt chữ, không phải gửi.
     if (event.nativeEvent.isComposing) return;
 
     if (event.key === "Enter" && !event.shiftKey) {
@@ -214,10 +190,9 @@ export function MessageInput() {
     setPendingUpload(null);
   };
 
-  /** Chọn ảnh hoặc file: kiểm tra, tải lên server, rồi giữ đường dẫn để gửi kèm tin. */
   const handlePickFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    // Xoá value ngay để chọn lại đúng file vừa rồi vẫn kích hoạt onChange.
+    // Xoá value để chọn lại đúng file vừa rồi vẫn kích hoạt onChange.
     event.target.value = "";
 
     if (!file) return;
@@ -228,7 +203,6 @@ export function MessageInput() {
       return;
     }
 
-    // Chỉ đính kèm một thứ mỗi tin: chọn cái mới thì thay cái cũ.
     uploadAbortRef.current?.abort();
     const controller = new AbortController();
     uploadAbortRef.current = controller;
@@ -253,7 +227,6 @@ export function MessageInput() {
         size: result.size,
       });
     } catch (caught) {
-      // Bị huỷ chủ động (bấm X, chọn file khác) thì không phải lỗi.
       if (!controller.signal.aborted) {
         setError(getErrorMessage(caught, "Couldn’t upload that file. Try again."));
       }

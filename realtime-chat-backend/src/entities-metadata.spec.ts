@@ -10,14 +10,10 @@ import { UserBlock } from './moderation/entities/user-block.entity';
 import { UserReport } from './moderation/entities/user-report.entity';
 import { User } from './users/entities/user.entity';
 
-/**
- * Dựng metadata của mọi entity mà KHÔNG cần kết nối MySQL: cột, khoá chính, khoá ngoại
- * và quan hệ sai (ví dụ trỏ tới cột không tồn tại) sẽ báo lỗi ở đây thay vì lúc chạy server.
- */
 describe('Entity metadata', () => {
   const dataSource = new DataSource({
     type: 'mysql',
-    database: 'metadata_only', // chỉ để qua bước kiểm tra tuỳ chọn, không hề kết nối
+    database: 'metadata_only',
     entities: [
       User,
       Conversation,

@@ -2,16 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
-/** Ngừng gõ bao lâu thì coi như đã dừng (mili giây). */
 const TYPING_IDLE_DELAY = 1200;
 
-/**
- * Báo cho người kia biết mình đang gõ, nhưng không spam server:
- * - có chữ  -> báo "đang gõ"
- * - im 1.2s -> tự báo "ngừng gõ"
- *
- * @param onTypingChange hàm gửi trạng thái lên server
- */
 export function useTypingNotifier(onTypingChange?: (isTyping: boolean) => void) {
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -22,7 +14,6 @@ export function useTypingNotifier(onTypingChange?: (isTyping: boolean) => void) 
     }
   };
 
-  /** Gọi mỗi lần nội dung ô nhập thay đổi. */
   const handleInputChange = (value: string) => {
     if (!value.trim()) {
       stopTyping();
@@ -38,7 +29,6 @@ export function useTypingNotifier(onTypingChange?: (isTyping: boolean) => void) 
     }, TYPING_IDLE_DELAY);
   };
 
-  /** Gọi khi gửi xong tin nhắn hoặc khi ô nhập mất focus. */
   const stopTyping = () => {
     clearTimer();
     onTypingChange?.(false);
@@ -50,8 +40,7 @@ export function useTypingNotifier(onTypingChange?: (isTyping: boolean) => void) 
     onTypingChangeRef.current = onTypingChange;
   });
 
-  // Bị gỡ khi đang gõ dở (ví dụ chuyển sang đoạn chat khác): huỷ hẹn giờ và báo "ngừng gõ"
-  // cho đoạn chat cũ, nếu không dòng "đang gõ…" bên người kia sẽ bị treo.
+  // Bị gỡ khi đang gõ dở (vd sang đoạn chat khác): báo "ngừng gõ" cho đoạn cũ, nếu không dòng "đang gõ…" bên người kia bị treo.
   useEffect(
     () => () => {
       if (idleTimerRef.current) {

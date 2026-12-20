@@ -12,11 +12,9 @@ interface PasswordFieldProps {
   onChange: (value: string) => void;
   disabled?: boolean;
   minLength?: number;
-  /** "current-password" khi đăng nhập, "new-password" khi tạo mật khẩu. */
   autoComplete: "current-password" | "new-password";
 }
 
-/** Ô nhập mật khẩu, kèm nút con mắt để xem mật khẩu vừa gõ. */
 export function PasswordField({
   id,
   label,

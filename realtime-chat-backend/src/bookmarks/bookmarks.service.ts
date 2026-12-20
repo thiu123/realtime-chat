@@ -7,10 +7,7 @@ import { ConversationsService } from '../conversations/conversations.service';
 import { MessagesService } from '../messages/messages.service';
 import { MessageBookmark } from './entities/message-bookmark.entity';
 
-/**
- * Cột của tin nhắn được lấy ra trong danh sách đã lưu. Cố ý bỏ `imageUrl`: tin ảnh cũ
- * lưu cả ảnh base64 trong đó, danh sách này không cần và rất nặng.
- */
+// Cố ý bỏ imageUrl: tin ảnh cũ lưu base64 trong đó, rất nặng.
 const BOOKMARKED_MESSAGE_FIELDS = {
   id: true,
   conversationId: true,
@@ -34,7 +31,6 @@ export class BookmarksService {
     private readonly conversationsService: ConversationsService,
   ) {}
 
-  /** Các tin mình đã lưu, lưu gần nhất lên đầu. */
   async list(userId: string) {
     const rows = await this.bookmarkRepository.find({
       where: { userId },
@@ -56,10 +52,7 @@ export class BookmarksService {
     };
   }
 
-  /**
-   * Lưu một tin. Chỉ thành viên của cuộc trò chuyện chứa tin đó mới lưu được; người ngoài
-   * nhận 404 giống như tin không tồn tại. Lưu tin đã lưu rồi thì không đổi gì.
-   */
+  // Người ngoài cuộc trò chuyện nhận 404 giống như tin không tồn tại.
   async add(userId: string, messageId: string) {
     const message = await this.messagesService.findOne(messageId);
     await this.conversationsService.findOneForUser(
@@ -86,7 +79,6 @@ export class BookmarksService {
     return { messageId: saved.messageId, createdAt: saved.createdAt };
   }
 
-  /** Bỏ lưu. Tin chưa lưu thì không đổi gì. */
   async remove(userId: string, messageId: string) {
     if (isUUID(messageId)) {
       await this.bookmarkRepository.delete({ messageId, userId });

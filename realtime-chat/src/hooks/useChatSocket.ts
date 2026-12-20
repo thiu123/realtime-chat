@@ -22,34 +22,19 @@ import { useNotificationStore } from "@/stores/notification.store";
 import { useSavedStore } from "@/stores/saved.store";
 import type { ApiMessage } from "@/types/api";
 
-/**
- * Mở kết nối WebSocket và đồng bộ mọi sự kiện realtime vào chat store.
- *
- * Chỉ được dùng ở MỘT nơi duy nhất (app/page.tsx); nếu gọi ở nhiều component
- * thì mỗi component sẽ đăng ký thêm một bộ listener trùng nhau.
- *
- * Không trả về gì: mọi thứ (kể cả "ai đang gõ") đều đổ vào store, component nào cần thì tự đọc.
- */
+// Chỉ dùng ở MỘT nơi (app/page.tsx), nếu không mỗi component sẽ đăng ký thêm một bộ listener trùng nhau.
 export function useChatSocket() {
   const currentUserId = useAuthStore((state) => state.user?.id);
-  // Chỉ cần biết CÓ token hay không, không phụ thuộc giá trị: access token được làm mới ngầm mỗi
-  // 15 phút, nếu effect phụ thuộc vào giá trị thì mỗi lần làm mới sẽ đóng rồi mở lại socket.
-  // Socket tự đọc token mới nhất mỗi lần bắt tay (xem `chatSocket.connect`).
+  // Chỉ phụ thuộc việc CÓ token hay không: access token làm mới ngầm mỗi 15 phút, phụ thuộc giá trị thì mỗi lần sẽ đóng rồi mở lại socket.
   const hasToken = useAuthStore((state) => Boolean(state.accessToken));
   const clearAuth = useAuthStore((state) => state.clearAuth);
 
   useEffect(() => {
-    // Không có token thì khỏi mở socket: server sẽ từ chối ngay ở handshake.
     if (!currentUserId || !hasToken) return;
 
-    // Các hàm dưới đây lấy state mới nhất bằng getState() thay vì đọc biến
-    // trong closure, vì listener chỉ được đăng ký một lần.
+    // Lấy state bằng getState() vì listener chỉ đăng ký một lần (closure sẽ cũ).
     const store = () => useChatStore.getState();
 
-    /**
-     * Nhận tin nhắn từ một cuộc trò chuyện chưa có trong danh sách
-     * (người lạ vừa nhắn lần đầu) -> tải thông tin cuộc trò chuyện đó về.
-     */
     const ensureConversationLoaded = async (conversationId: string) => {
       const exists = store().conversations.some(
         (conversation) => conversation.id === conversationId,
@@ -64,12 +49,10 @@ export function useChatSocket() {
       }
     };
 
-    /** Báo cho người dùng biết có tin mới: thông báo hệ điều hành và/hoặc tiếng ping, theo tuỳ chọn của họ. */
     const alertNewMessage = (message: ApiMessage) => {
       const { desktopEnabled, soundEnabled, mutedConversations } =
         useNotificationStore.getState();
 
-      // Đoạn chat đã tắt thông báo: im lặng hoàn toàn (số chưa đọc vẫn được cộng ở store).
       if (mutedConversations[message.conversationId]) return;
 
       if (soundEnabled) playMessageSound();
@@ -79,11 +62,18 @@ export function useChatSocket() {
           (item) => item.id === message.conversationId,
         );
 
+        const isChannel = conversation?.type === "channel";
+        const preview = getConversationPreview(message);
+
         showMessageNotification({
-          title: conversation?.user.name ?? message.sender?.name ?? "New message",
-          body: getConversationPreview(message),
+          title: isChannel
+            ? `#${conversation?.name}`
+            : (conversation?.name ?? message.sender?.name ?? "New message"),
+          body:
+            isChannel && message.sender
+              ? `${message.sender.name}: ${preview}`
+              : preview,
           conversationId: message.conversationId,
-          // Bấm vào thông báo thì mở đúng đoạn chat đó.
           onClick: () => store().setActiveConversationId(message.conversationId),
         });
       }
@@ -96,8 +86,7 @@ export function useChatSocket() {
       const isActive = message.conversationId === activeId;
       const isFromOther = message.senderId !== currentUserId;
 
-      // "Đang mở đoạn chat" chưa đủ để coi là đã đọc: tab bị ẩn hay cửa sổ khác đang được focus
-      // thì người dùng không hề thấy tin. Phải kiểm tra cả hai thì dấu "Seen" bên người gửi mới thật.
+      // Đang mở đoạn chat chưa đủ để coi là đã đọc: tab ẩn / cửa sổ không focus thì người dùng không thấy tin.
       const isLooking = isUserLookingAtApp();
 
       if (isActive) {
@@ -113,24 +102,18 @@ export function useChatSocket() {
 
       store().applyIncomingMessage(message, currentUserId, isLooking);
 
-      // Chỉ làm phiền khi người dùng chưa nhìn thấy tin này.
       if (isFromOther && !(isActive && isLooking)) {
         alertNewMessage(message);
       }
     };
 
-    /**
-     * Người dùng quay lại tab / focus lại cửa sổ: các tin đến lúc họ vắng mặt ở đoạn chat đang mở
-     * giờ mới được xem, nên đánh dấu đã đọc ở đây.
-     */
     const markActiveConversationReadIfViewing = () => {
       if (!isUserLookingAtApp()) return;
 
       const active = store().activeConversation();
       if (!active || active.unreadCount === 0) return;
 
-      // Vừa "Mark unread" ở đoạn chat này: đừng đánh dấu lại ngay, người dùng muốn nó còn chưa đọc.
-      // Quay lại từ đoạn chat khác thì đã gỡ khoá này (xem chat.store.setActiveConversationId).
+      // Vừa "Mark unread" ở đoạn chat này thì đừng đánh dấu lại ngay (khoá được gỡ khi sang đoạn chat khác).
       if (store().unreadHoldId === active.id) return;
 
       store().markConversationRead(active.id);
@@ -140,21 +123,28 @@ export function useChatSocket() {
     document.addEventListener("visibilitychange", markActiveConversationReadIfViewing);
     window.addEventListener("focus", markActiveConversationReadIfViewing);
 
-    // Truyền HÀM lấy token, không truyền chuỗi: socket tự nối lại sau khi rớt mạng và lúc đó phải
-    // gửi token mới nhất, không phải token đã hết hạn từ lúc mở trang.
+    // Truyền HÀM lấy token: socket tự nối lại sau khi rớt mạng và lúc đó phải gửi token mới nhất.
     chatSocket.connect(() => useAuthStore.getState().accessToken);
 
-    // Server từ chối bắt tay (token hết hạn) thì thử làm mới token MỘT lần rồi nối lại. Nối lại mà
-    // vẫn bị từ chối thì thôi, đăng nhập lại: không có vòng lặp. Kết nối được thì cho phép thử lại lần sau.
+    // Bị từ chối ở handshake thì thử làm mới token MỘT lần rồi nối lại; vẫn bị từ chối thì đăng nhập lại, không lặp vô hạn.
     let triedRefresh = false;
 
-    // Mỗi hàm on() trả về hàm huỷ đăng ký, gom lại để cleanup một lượt.
     const unsubscribes = [
       chatSocket.on("presence:update", ({ userId, online }) => {
         store().setUserOnlineStatus(userId, online);
       }),
 
       // Server tự gửi danh sách này mỗi lần socket kết nối (kể cả khi nối lại).
+      chatSocket.on("conversationUpdated", (conversation) => {
+        store().upsertConversation(
+          toUIConversation(conversation, currentUserId),
+        );
+      }),
+
+      chatSocket.on("conversationRemoved", ({ conversationId }) => {
+        store().removeConversation(conversationId);
+      }),
+
       chatSocket.on("presence:list", ({ onlineUserIds }) => {
         onlineUserIds.forEach((userId) =>
           store().setUserOnlineStatus(userId, true),
@@ -168,7 +158,6 @@ export function useChatSocket() {
       // Sửa nội dung, ghim, bỏ ghim đều đi qua sự kiện này.
       chatSocket.on("messageUpdated", (message) => {
         store().applyMessageUpdate(message);
-        // Tin đã lưu mà bị sửa thì dòng xem trước trong "Saved items" cũng đổi theo.
         useSavedStore.getState().patchContent(message.id, message.content);
       }),
 
@@ -193,7 +182,11 @@ export function useChatSocket() {
           isTyping
             ? {
                 conversationId,
-                userName: store().activeConversation()?.user.name ?? "User",
+                userName:
+                  store()
+                    .activeConversation()
+                    ?.members.find((member) => member.id === userId)?.name ??
+                  "Someone",
               }
             : null,
         );
@@ -208,7 +201,6 @@ export function useChatSocket() {
         }
       }),
 
-      // Ai đó (mình ở tab khác, hoặc người kia) đánh dấu chưa đọc.
       chatSocket.on("messagesUnread", ({ conversationId, userId, messageIds }) => {
         store().markMessagesUnread(
           conversationId,
@@ -221,7 +213,6 @@ export function useChatSocket() {
       chatSocket.on("userStatusUpdate", ({ userId, statusEmoji, statusText }) => {
         store().setUserStatus(userId, statusEmoji, statusText);
 
-        // Mình đổi trạng thái ở tab khác thì tab này cũng cập nhật theo.
         if (userId === currentUserId) {
           useAuthStore.getState().updateStatus(statusEmoji, statusText);
         }
@@ -231,9 +222,7 @@ export function useChatSocket() {
         triedRefresh = false;
       }),
 
-      // Server từ chối token ngay ở handshake. Rớt mạng thì willRetry = true, socket.io tự nối lại
-      // nên bỏ qua. Còn lại thường là access token hết hạn: làm mới rồi nối lại; không làm mới
-      // được (hoặc nối lại vẫn bị từ chối) thì phải đăng nhập lại.
+      // willRetry=true (rớt mạng) thì socket.io tự nối lại. Còn lại thường là access token hết hạn: làm mới rồi nối lại, không được thì đăng nhập lại.
       chatSocket.onConnectError((error, willRetry) => {
         if (willRetry) return;
 

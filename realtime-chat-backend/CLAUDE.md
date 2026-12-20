@@ -7,7 +7,7 @@ Frontend nằm ở `../realtime-chat` (Next.js).
 
 Chủ dự án **mới học backend**. Ưu tiên code đơn giản, dễ đọc hơn code ngắn hoặc "thông minh":
 - Dùng `find`/`save`/`update`/`delete` của repository. Chỉ dùng `QueryBuilder` hoặc SQL thô khi thật sự cần, và phải giải thích bằng chú thích.
-- Chú thích bằng **tiếng Việt**, giải thích "tại sao" và các bước, theo phong cách các file hiện có.
+- **Ít comment.** Chỉ viết khi giải thích một "tại sao" mà đọc code không thể biết (bẫy, ràng buộc ẩn), tối đa một dòng tiếng Việt. Không viết JSDoc nhắc lại tên hàm, không viết "bước 1, bước 2". Chủ dự án đã yêu cầu bớt comment.
 - Trả lời người dùng bằng tiếng Việt.
 
 ## Lệnh
@@ -25,7 +25,7 @@ npm run test:e2e    # cần MySQL đang chạy
 
 Sao chép `.env.example` thành `.env`. Biến: `PORT`, `FRONTEND_URL`, `JWT_ACCESS_KEY`, `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, tuỳ chọn `DB_SYNCHRONIZE`, `UPLOAD_DIR` (thư mục lưu tệp upload, mặc định `./uploads`, đã nằm trong `.gitignore`).
 - **Không đọc hay sửa `.env`** (chứa mật khẩu và khoá JWT). Nếu cần kiểm tra thì chỉ xem tên biến, ẩn giá trị.
-- Database `realtime_chat` phải tạo sẵn với `utf8mb4` / `utf8mb4_unicode_ci`. Bảng thì TypeORM tự tạo (`synchronize` bật khi `NODE_ENV` khác `production`), chưa dùng migration.
+- Database `slack_clone` phải tạo sẵn với `utf8mb4` / `utf8mb4_unicode_ci`. Bảng thì TypeORM tự tạo (`synchronize` bật khi `NODE_ENV` khác `production`), chưa dùng migration.
 - Mọi route REST có tiền tố `/api`. WebSocket **không** có tiền tố.
 
 ## Cấu trúc
@@ -33,7 +33,7 @@ Sao chép `.env.example` thành `.env`. Biến: `PORT`, `FRONTEND_URL`, `JWT_ACC
 Mỗi tính năng là một thư mục gồm module, controller, service, `dto/`, `entities/`:
 - `auth/` — đăng ký, đăng nhập, JWT, refresh token, đổi mật khẩu; có thêm `guards/`, `strategies/`, `decorators/`, `interfaces/`
   - Rate limit: `signup` và `login` gắn `ThrottlerGuard` (`@nestjs/throttler`), mỗi IP tối đa 10 lần/phút, vượt thì trả 429. Số liệu ở `auth.constants.ts`. Nếu deploy sau reverse proxy (nginx, Vercel…) thì phải bật `trust proxy`, không thì mọi người dùng chung một IP của proxy.
-- `users/`, `conversations/` (chat 1-1), `messages/`
+- `users/`, `conversations/` (chat 1-1 và channel), `messages/`
 - `bookmarks/` (lưu tin để xem sau, riêng tư từng người), `moderation/` (chặn / báo cáo người dùng), `uploads/` (tải tệp lên đĩa và phát lại; không có service/entity)
 - `chat/` — `ChatGateway` (Socket.IO), `PresenceService` (ai đang online), `ws-auth.service.ts` (xác thực socket), `chat.types.ts` (kiểu payload)
 
@@ -46,7 +46,7 @@ Mỗi tính năng là một thư mục gồm module, controller, service, `dto/`
 
 Gateway và controller chỉ điều phối: nhận dữ liệu, gọi service, trả kết quả. Truy vấn database và kiểm tra quyền (ví dụ `ConversationsService.findByIdForUser`) nằm trong service.
 
-Bảng: `users`, `conversations`, `messages`, `conversation_participants` (bảng nối), `message_reads` (ai đã đọc tin nào), `message_reactions` (ai thả emoji nào vào tin nào; khoá chính gồm cả 3 cột), `message_bookmarks` (ai lưu tin nào), `user_blocks` (ai chặn ai), `user_reports` (báo cáo vi phạm; chỉ lưu, chưa có màn hình quản trị), `refresh_tokens` (bản băm sha256 của refresh token). Khoá chính là UUID dạng chuỗi.
+Bảng: `users`, `conversations` (cột `type` = `direct` | `channel`; channel có thêm `name` duy nhất, `description`, `is_private`, `created_by_id`), `messages`, `conversation_participants` (bảng nối), `message_reads` (ai đã đọc tin nào), `message_reactions` (ai thả emoji nào vào tin nào; khoá chính gồm cả 3 cột), `message_bookmarks` (ai lưu tin nào), `user_blocks` (ai chặn ai), `user_reports` (báo cáo vi phạm; chỉ lưu, chưa có màn hình quản trị), `refresh_tokens` (bản băm sha256 của refresh token). Khoá chính là UUID dạng chuỗi.
 
 ## Hợp đồng với frontend (đừng phá)
 
@@ -64,8 +64,13 @@ Bảng: `users`, `conversations`, `messages`, `conversation_participants` (bản
 - Chưa đọc: client emit `markAsUnread { messageId }`, server xoá lượt đọc của người đó từ tin ấy trở đi và phát `messagesUnread { conversationId, userId, messageIds }` vào room `user:<id>` của cả hai người.
 - Chặn / báo cáo: `GET /api/moderation/blocks` (danh sách người đã chặn), `PUT` / `DELETE /api/moderation/blocks/:userId`, `POST /api/moderation/reports { userId, reason, details?, messageId? }` (tối đa 10 báo cáo/giờ/người). Hai người đã chặn nhau (bên nào chặn cũng vậy) thì `sendMessage` trả `{ status: 'error', message: 'Không thể gửi tin nhắn cho người này' }`.
 
+- Channel: một `conversation` có `type = 'channel'`, thành viên nằm ở `participants` như chat 1-1. REST (đều cần token): `GET /api/conversations/channels` (danh sách channel công khai `{ id, name, description, memberCount, isMember }`), `POST /api/conversations/channels { name, description?, isPrivate? }`, `PATCH /api/conversations/:id { name?, description? }`, `POST /api/conversations/:id/join | leave`, `POST /api/conversations/:id/members { userIds }`, `DELETE /api/conversations/:id` (channel: chỉ người tạo). Tên được chuẩn hoá (bỏ `#`, chữ thường, khoảng trắng thành `-`). `#general` tự tạo lúc khởi động và người mới đăng ký tự vào; không rời, không đổi tên, không xoá được. Channel riêng tư: người ngoài nhận 404 như thể không tồn tại.
+- Channel realtime: service không import `ChatGateway` mà báo qua `ConversationEvents`; gateway phát `conversationUpdated` (nguyên conversation, không có `unreadCount`) tới room `user:<id>` của mọi thành viên, và `conversationRemoved { conversationId }` tới người rời / bị gỡ / mọi thành viên khi channel bị xoá (kèm `socketsLeave` khỏi room đoạn chat). `sendMessage` chỉ kiểm tra chặn nhau ở chat 1-1.
+
 ## Những chỗ dễ sai
 
+- `createOrGet` chỉ tìm chat 1-1 (`type = 'direct'`): nếu bỏ lọc này, hai người cùng ở một channel sẽ bị nhầm là đã có DM.
+- "Seen" (`reads`) và đếm chưa đọc ở channel dùng chung cơ chế với chat 1-1, nên channel đông tin thì đếm bằng JavaScript sẽ chậm; xem mục đếm chưa đọc bên dưới.
 - **Liên kết tệp upload là "liên kết bí mật".** Tên tệp là uuid ngẫu nhiên và `GET /api/uploads/:filename` không cần token, nên ai có liên kết là xem được. Muốn chặt hơn phải chuyển sang liên kết có chữ ký hết hạn. Đừng thêm đuôi html / svg / js vào danh sách cho phép: tệp được phát lại từ cùng domain với API. Tệp bị bỏ mồ côi (upload xong mà không gửi tin) hoặc của tin đã xoá hiện chưa được dọn khỏi đĩa.
 - **Refresh token chỉ lưu bản băm.** Dùng lại token đã thu hồi sau hơn `REFRESH_REUSE_GRACE_MS` (10 giây) thì thu hồi toàn bộ phiên của user (nghi bị đánh cắp); trong 10 giây đó chỉ từ chối, vì hai tab có thể cùng đổi một lúc. Đổi mật khẩu không làm access token cũ hết hiệu lực ngay (tối đa 15 phút).
 - **Tìm kiếm dùng `LIKE '%từ khoá%'`** nên quét toàn bộ tin của các đoạn chat của người tìm (không dùng được index). Ổn khi dữ liệu nhỏ; lớn thì chuyển sang `FULLTEXT`. Collation `utf8mb4_unicode_ci` khiến tìm không phân biệt hoa/thường và dấu (tìm "an" ra cả "ăn").

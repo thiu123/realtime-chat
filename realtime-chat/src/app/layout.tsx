@@ -16,8 +16,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    // suppressHydrationWarning: script bên dưới thêm class "dark" vào <html> trước khi React chạy,
-    // nên HTML do server gửi và HTML ở trình duyệt khác nhau đúng một chỗ này.
+    // suppressHydrationWarning: script thêm class "dark" vào <html> trước khi React chạy nên HTML hai phía khác nhau.
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

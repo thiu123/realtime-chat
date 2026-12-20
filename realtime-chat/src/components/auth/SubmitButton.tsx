@@ -5,12 +5,10 @@ import { Button } from "@/components/ui/button";
 
 interface SubmitButtonProps {
   isLoading: boolean;
-  /** Chữ hiện lúc đang gửi request, ví dụ "Signing in…". */
   loadingLabel: string;
   children: ReactNode;
 }
 
-/** Nút submit chính của form, tự đổi sang trạng thái đang xử lý. */
 export function SubmitButton({
   isLoading,
   loadingLabel,

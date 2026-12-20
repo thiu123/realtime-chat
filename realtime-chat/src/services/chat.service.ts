@@ -1,6 +1,7 @@
 import { api } from "@/lib/axios";
 import type {
   ApiBookmark,
+  ApiChannelSummary,
   ApiConversation,
   ApiMessage,
   ApiMessagePage,
@@ -10,21 +11,11 @@ import type {
   ReportReason,
 } from "@/types/api";
 
-/**
- * Các lời gọi REST API tới backend NestJS.
- * File này chỉ lo "gọi API và trả dữ liệu về", không chứa logic giao diện.
- */
-
-/** Danh sách tất cả người dùng, để chọn người muốn nhắn tin. */
 export const getUsers = async (): Promise<ApiUser[]> => {
   const response = await api.get<ApiUser[]>("/users");
   return response.data;
 };
 
-/**
- * Danh sách cuộc trò chuyện CỦA MÌNH, kèm số tin chưa đọc.
- * Không gửi userId: backend tự biết mình là ai nhờ token trong header.
- */
 export const getConversations = async (): Promise<ApiConversation[]> => {
   const response = await api.get<ApiConversation[]>("/conversations");
   return response.data;
@@ -39,7 +30,6 @@ export const getConversation = async (
   return response.data;
 };
 
-/** Lấy cuộc trò chuyện giữa mình và `participantId`; backend tự tạo mới nếu chưa có. */
 export const createOrGetConversation = async (
   participantId: string,
 ): Promise<ApiConversation> => {
@@ -49,13 +39,68 @@ export const createOrGetConversation = async (
   return response.data;
 };
 
-/** Số tin tải mỗi lần: lần mở cuộc trò chuyện và mỗi lần cuộn lên đọc tiếp. */
+export const getPublicChannels = async (): Promise<ApiChannelSummary[]> => {
+  const response = await api.get<ApiChannelSummary[]>("/conversations/channels");
+  return response.data;
+};
+
+export const createChannelRequest = async (payload: {
+  name: string;
+  description?: string;
+  isPrivate?: boolean;
+}): Promise<ApiConversation> => {
+  const response = await api.post<ApiConversation>(
+    "/conversations/channels",
+    payload,
+  );
+  return response.data;
+};
+
+export const updateChannelRequest = async (
+  conversationId: string,
+  payload: { name?: string; description?: string },
+): Promise<ApiConversation> => {
+  const response = await api.patch<ApiConversation>(
+    `/conversations/${conversationId}`,
+    payload,
+  );
+  return response.data;
+};
+
+export const joinChannelRequest = async (
+  conversationId: string,
+): Promise<ApiConversation> => {
+  const response = await api.post<ApiConversation>(
+    `/conversations/${conversationId}/join`,
+  );
+  return response.data;
+};
+
+export const leaveChannelRequest = async (
+  conversationId: string,
+): Promise<void> => {
+  await api.post(`/conversations/${conversationId}/leave`);
+};
+
+export const addChannelMembersRequest = async (
+  conversationId: string,
+  userIds: string[],
+): Promise<ApiConversation> => {
+  const response = await api.post<ApiConversation>(
+    `/conversations/${conversationId}/members`,
+    { userIds },
+  );
+  return response.data;
+};
+
+export const deleteConversationRequest = async (
+  conversationId: string,
+): Promise<void> => {
+  await api.delete(`/conversations/${conversationId}`);
+};
+
 export const MESSAGE_PAGE_SIZE = 30;
 
-/**
- * Một trang lịch sử tin nhắn (cũ -> mới).
- * @param before id của tin CŨ NHẤT đang có; bỏ trống thì lấy các tin mới nhất.
- */
 export const getMessages = async (
   conversationId: string,
   before?: string,
@@ -67,10 +112,6 @@ export const getMessages = async (
   return response.data;
 };
 
-/**
- * Đổi ảnh đại diện.
- * @param avatarBase64 chuỗi base64, ví dụ "data:image/png;base64,..."
- */
 export const updateUserAvatar = async (
   userId: string,
   avatarBase64: string,
@@ -81,10 +122,6 @@ export const updateUserAvatar = async (
   return response.data;
 };
 
-/**
- * Tìm tin nhắn theo nội dung, trong mọi đoạn chat của mình (hoặc chỉ một đoạn nếu có `conversationId`).
- * Kết quả mới nhất lên đầu. `signal` để huỷ request cũ khi người dùng gõ tiếp.
- */
 export const searchMessages = async (
   query: string,
   options: { conversationId?: string; limit?: number; signal?: AbortSignal } = {},
@@ -97,7 +134,6 @@ export const searchMessages = async (
   return response.data.messages;
 };
 
-/** Tin đã ghim của một đoạn chat, ghim mới nhất lên đầu. */
 export const getPinnedMessages = async (
   conversationId: string,
 ): Promise<ApiMessage[]> => {
@@ -107,13 +143,7 @@ export const getPinnedMessages = async (
   return response.data;
 };
 
-/**
- * Tải một file (ảnh hoặc tài liệu) lên server, trả về đường dẫn để gửi kèm tin nhắn.
- *
- * Phải đặt Content-Type là multipart/form-data cho riêng lời gọi này: `api` mặc định là JSON, và với
- * dữ liệu FormData axios sẽ biến nó thành JSON nếu thấy header JSON. Đặt lại thì axios để trình duyệt
- * tự thêm "boundary". Timeout dài hơn mặc định (10 giây) vì file có thể tới 10 MB.
- */
+// Đặt lại Content-Type: api mặc định là JSON nên axios sẽ biến FormData thành JSON. Timeout dài vì file tới 10 MB.
 export const uploadFile = async (
   file: File,
   options: { onProgress?: (percent: number) => void; signal?: AbortSignal } = {},
@@ -134,8 +164,6 @@ export const uploadFile = async (
   return response.data;
 };
 
-// --- Tin đã lưu (bookmark), riêng tư từng người ---------------------------------
-
 export const getBookmarks = async (): Promise<ApiBookmark[]> => {
   const response = await api.get<{ bookmarks: ApiBookmark[] }>("/bookmarks");
   return response.data.bookmarks;
@@ -154,9 +182,6 @@ export const removeBookmark = async (messageId: string): Promise<void> => {
   await api.delete(`/bookmarks/${messageId}`);
 };
 
-// --- Chặn / báo cáo ------------------------------------------------------------
-
-/** Những người mình đã chặn. */
 export const getBlockedUsers = async (): Promise<ApiUser[]> => {
   const response = await api.get<ApiUser[]>("/moderation/blocks");
   return response.data;

@@ -18,10 +18,6 @@ export enum ReportReason {
   OTHER = 'other',
 }
 
-/**
- * Bảng `user_reports`: báo cáo một người dùng (có thể kèm một tin nhắn cụ thể).
- * Hiện chỉ LƯU báo cáo; chưa có vai trò quản trị nên chưa có màn hình xem báo cáo.
- */
 @Entity('user_reports')
 // Đếm số báo cáo gần đây của một người để chặn gửi hàng loạt.
 @Index(['reporterId', 'createdAt'])
@@ -43,10 +39,7 @@ export class UserReport {
   @JoinColumn({ name: 'reported_user_id' })
   reportedUser!: Relation<User>;
 
-  /**
-   * Tin nhắn bị báo cáo (nếu có). Cố ý không có khoá ngoại: người bị báo cáo xoá tin
-   * thì báo cáo vẫn còn nguyên để xem xét.
-   */
+  // Cố ý không có khoá ngoại: xoá tin thì báo cáo vẫn còn nguyên.
   @Column({ name: 'message_id', type: 'varchar', length: 36, nullable: true })
   messageId!: string | null;
 

@@ -1,13 +1,4 @@
-/* Chế độ tối: chỉ đổi GIÁ TRỊ của token khi <html> có class "dark".
- * Component vẫn dùng đúng tên token như cũ (bg-paper, text-ink...), nên không phải sửa từng chỗ.
- *
- * Quy ước đảo màu:
- *  - paper / cotton / rule: nền, mặt thẻ, đường kẻ -> sang tông tối.
- *  - ink / muted / print: chữ -> sang tông sáng.
- *  - board (thanh trên + sidebar): vốn đã tối ở chế độ sáng; ở chế độ tối cho tối hơn cả khung chat
- *    để vẫn thấy được ranh giới giữa hai vùng.
- *  - accent / accent-ink giữ nguyên: huy hiệu "chưa đọc" là nền san hô + chữ tối ở cả hai chế độ.
- */
+/* Chế độ tối: chỉ đổi giá trị token khi <html> có class "dark"; accent giữ nguyên ở cả hai chế độ. */
 .dark {
   color-scheme: dark;
 
@@ -38,7 +29,6 @@
   --color-board-rule: oklch(25% 0.011 40);
 
   --color-online: oklch(68% 0.15 155);
-  /* Nền avatar chữ cái: tối đi để chữ sáng (text-ink) đọc được. */
   --color-avatar-1: oklch(40% 0.07 30);
   --color-avatar-2: oklch(40% 0.07 80);
   --color-avatar-3: oklch(40% 0.06 140);
@@ -47,6 +37,6 @@
   --color-scrim: oklch(5% 0.01 40 / 0.65);
   --color-row-hover: oklch(26% 0.01 50 / 0.6);
 
-  /* Đổ bóng: ở nền tối dùng đen thuần cho bóng còn nhìn thấy. */
+  /* Đen thuần để bóng còn nhìn thấy trên nền tối. */
   --shade: 0% 0 0;
 }

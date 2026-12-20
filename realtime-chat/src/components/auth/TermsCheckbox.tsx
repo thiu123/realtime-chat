@@ -8,7 +8,6 @@ interface TermsCheckboxProps {
   disabled?: boolean;
 }
 
-/** Ô tích "đồng ý điều khoản" ở trang đăng ký. */
 export function TermsCheckbox({ checked, onChange, disabled }: TermsCheckboxProps) {
   return (
     <div className="flex items-start gap-2.5">

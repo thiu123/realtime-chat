@@ -7,20 +7,13 @@ import { getMessages } from "@/services/chat.service";
 import { useChatStore } from "@/stores/chat.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/** Tin cũ hơn trang đầu thì tải thêm tối đa bấy nhiêu trang (30 tin/trang) để đi tìm, rồi bỏ cuộc. */
 const MAX_JUMP_PAGES = 10;
 
-/** Làm nổi bật tin vừa cuộn tới trong bấy nhiêu mili-giây. */
 const HIGHLIGHT_MS = 2500;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Mở đoạn chat chứa tin này và cuộn tới nó (từ kết quả tìm kiếm, tin đã ghim, tin đã lưu).
- *
- * Hàm này chỉ GHI NHẬN yêu cầu vào store. Việc thật sự (đợi tin tải xong, tải thêm tin cũ nếu tin
- * nằm xa, cuộn, làm nổi bật) do `useJumpToMessage` ở MessageList làm.
- */
+// Chỉ ghi nhận yêu cầu vào store; việc thật do useJumpToMessage ở MessageList làm.
 export function jumpToMessage(conversationId: string, messageId: string) {
   const chat = useChatStore.getState();
   const ui = useUiStore.getState();
@@ -36,17 +29,10 @@ export function jumpToMessage(conversationId: string, messageId: string) {
   // Đặt mục tiêu TRƯỚC khi đổi đoạn chat: hook đọc cả hai trong cùng một lần vẽ.
   chat.setJumpTarget({ conversationId, messageId });
   chat.setActiveConversationId(conversationId);
-  // Màn hình nhỏ: chuyển từ danh sách chat sang khung chat.
   ui.setMobileListOpen(false);
 }
 
-/**
- * Thực hiện yêu cầu do `jumpToMessage` ghi lại. Chỉ gắn ở MỘT nơi (MessageList), vì nó cần
- * danh sách tin nhắn đã được vẽ ra để cuộn tới.
- *
- * Tin nằm ngoài trang mới nhất thì tải lùi từng trang cũ (cùng cách với cuộn vô hạn) cho tới khi
- * thấy, tối đa MAX_JUMP_PAGES trang. Không thấy thì để nguyên đoạn chat và báo nhẹ.
- */
+// Chỉ gắn ở MỘT nơi (MessageList) vì cần danh sách tin đã được vẽ để cuộn tới.
 export function useJumpToMessage() {
   const jumpTarget = useChatStore((state) => state.jumpTarget);
   const activeConversationId = useChatStore(
@@ -56,20 +42,17 @@ export function useJumpToMessage() {
   const error = useChatStore((state) => state.messagesError);
   const highlightedId = useChatStore((state) => state.highlightedMessageId);
 
-  // 1. Đi tìm tin.
   useEffect(() => {
     if (!jumpTarget) return;
 
     const chat = () => useChatStore.getState();
 
-    // Người dùng đã sang đoạn chat khác, hoặc đoạn chat không tải được: bỏ yêu cầu cũ, kẻo lần sau
-    // quay lại đoạn đó lại tự nhảy.
+    // Đã sang đoạn chat khác hoặc tải lỗi: bỏ yêu cầu cũ, kẻo lần sau quay lại lại tự nhảy.
     if (jumpTarget.conversationId !== activeConversationId || error) {
       chat().setJumpTarget(null);
       return;
     }
 
-    // Đang tải trang đầu của đoạn chat mới mở: đợi xong rồi mới tìm.
     if (loading) return;
 
     let cancelled = false;
@@ -130,7 +113,6 @@ export function useJumpToMessage() {
     };
   }, [jumpTarget, activeConversationId, loading, error]);
 
-  // 2. Tin đã nằm trong danh sách: cuộn tới giữa màn hình, giữ nổi bật vài giây rồi thôi.
   useEffect(() => {
     if (!highlightedId) return;
 

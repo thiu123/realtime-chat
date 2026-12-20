@@ -8,7 +8,6 @@ interface ThemeStore {
   setTheme: (theme: Theme) => void;
 }
 
-/** Lựa chọn chủ đề của người dùng, nhớ lại ở lần mở sau. Mặc định theo hệ điều hành. */
 export const useThemeStore = create<ThemeStore>()(
   persist(
     (set) => ({

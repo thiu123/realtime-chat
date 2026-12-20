@@ -1,6 +1,7 @@
 import { io, Socket } from "socket.io-client";
 
 import type {
+  ApiConversation,
   ApiMessage,
   ApiMessageReaction,
   MessageType,
@@ -8,10 +9,7 @@ import type {
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL;
 
-/**
- * Tên các sự kiện WebSocket, phải khớp chính xác với @SubscribeMessage
- * và server.emit() bên backend (xem realtime-chat-backend/src/chat/chat.gateway.ts).
- */
+// Phải khớp @SubscribeMessage / server.emit() trong backend (chat.gateway.ts).
 export const SOCKET_EVENTS = {
   // Client -> Server
   joinConversation: "joinConversation",
@@ -36,16 +34,17 @@ export const SOCKET_EVENTS = {
   messagesRead: "messagesRead",
   messagesUnread: "messagesUnread",
   userStatusUpdate: "userStatusUpdate",
+  conversationUpdated: "conversationUpdated",
+  conversationRemoved: "conversationRemoved",
 } as const;
 
-/** Bảng tra: tên sự kiện server gửi xuống -> kiểu dữ liệu kèm theo. */
 interface ServerEventPayloads {
   "presence:update": { userId: string; online: boolean };
   "presence:list": { onlineUserIds: string[] };
   newMessage: ApiMessage;
   messageUpdated: ApiMessage;
   messageDeleted: { messageId: string };
-  /** Luôn kèm TOÀN BỘ reaction hiện có của tin nhắn (không phải phần vừa thay đổi). */
+  // Luôn kèm TOÀN BỘ reaction hiện có của tin, không phải phần vừa đổi.
   reactionUpdated: {
     conversationId: string;
     messageId: string;
@@ -53,32 +52,21 @@ interface ServerEventPayloads {
   };
   userTyping: { conversationId: string; userId: string; isTyping: boolean };
   messagesRead: { conversationId: string; userId: string; messageIds: string[] };
-  /** `userId` vừa đánh dấu chưa đọc các tin này. Gửi tới mọi tab của cả hai người trong đoạn chat. */
+  // userId là người vừa đánh dấu chưa đọc; gửi tới mọi tab của cả hai người.
   messagesUnread: { conversationId: string; userId: string; messageIds: string[] };
   userStatusUpdate: { userId: string; statusEmoji: string; statusText: string };
+  // Channel được tạo, đổi tên / mô tả hoặc đổi thành viên; không kèm unreadCount.
+  conversationUpdated: ApiConversation;
+  // Mình rời / bị xoá khỏi channel, hoặc channel bị xoá.
+  conversationRemoved: { conversationId: string };
 }
 
 type ServerEventName = keyof ServerEventPayloads & string;
 
-/**
- * Bọc socket.io-client lại thành một đối tượng duy nhất cho cả app.
- *
- * Ưu điểm so với việc gọi `socket.emit("sendMessage", ...)` rải rác trong component:
- * tên sự kiện và hình dạng dữ liệu chỉ khai báo ở một chỗ, gõ sai là TypeScript báo ngay.
- */
 class ChatSocket {
   private socket: Socket | null = null;
 
-  /**
-   * Mở kết nối. Gọi nhiều lần cũng chỉ tạo một socket duy nhất.
-   *
-   * Token đi kèm ngay trong handshake: server xác thực một lần lúc kết nối rồi
-   * nhớ userId cho cả phiên, nên các emit bên dưới không cần gửi id nữa.
-   *
-   * Nhận HÀM lấy token thay vì chuỗi token: access token chỉ sống 15 phút và được làm mới ngầm,
-   * mà socket tự nối lại sau khi rớt mạng. Nếu truyền chuỗi, lần nối lại sẽ gửi token cũ đã hết hạn.
-   * Socket.IO gọi hàm này mỗi lần bắt tay, nên lúc nào cũng lấy được token mới nhất.
-   */
+  // Nhận HÀM lấy token vì access token sống 15 phút: truyền chuỗi thì lần nối lại sẽ gửi token cũ đã hết hạn.
   connect(getToken: () => string | null) {
     if (this.socket) return;
 
@@ -88,15 +76,11 @@ class ChatSocket {
     });
   }
 
-  /**
-   * Nối lại bằng tay. Dùng sau khi làm mới token: server từ chối bắt tay thì Socket.IO không tự thử
-   * lại (vì nó không phải lỗi mạng), nên phải gọi connect() lần nữa.
-   */
+  // Nối lại bằng tay sau khi làm mới token: server từ chối handshake thì Socket.IO không tự thử lại.
   reconnect() {
     this.socket?.connect();
   }
 
-  /** Lắng nghe lúc kết nối thành công (kể cả nối lại). */
   onConnect(handler: () => void) {
     this.socket?.on("connect", handler);
 
@@ -110,13 +94,11 @@ class ChatSocket {
     this.socket = null;
   }
 
-  /** Lắng nghe sự kiện từ server. Trả về hàm để huỷ lắng nghe. */
   on<Event extends ServerEventName>(
     event: Event,
     handler: (payload: ServerEventPayloads[Event]) => void,
   ) {
-    // socket.io khai báo listener kiểu (...args: any[]), còn ta muốn chỉ nhận
-    // đúng một payload đã biết kiểu -> ép kiểu một lần duy nhất ở đây.
+    // socket.io khai báo listener kiểu (...args: any[]); ép kiểu một lần ở đây.
     const eventName: string = event;
     const listener = handler as (...args: unknown[]) => void;
 
@@ -127,13 +109,7 @@ class ChatSocket {
     };
   }
 
-  /**
-   * Lắng nghe lúc không kết nối được.
-   *
-   * `willRetry` phân biệt hai tình huống rất khác nhau:
-   * - true: server chưa lên / mất mạng -> socket.io tự thử lại, không cần làm gì.
-   * - false: server từ chối ngay ở handshake (token sai/hết hạn) -> phải đăng nhập lại.
-   */
+  // willRetry=false: server từ chối ở handshake (token sai/hết hạn) nên phải đăng nhập lại; true: socket.io tự thử lại.
   onConnectError(handler: (error: Error, willRetry: boolean) => void) {
     const listener = (error: Error) => {
       handler(error, this.socket?.active ?? false);
@@ -146,21 +122,11 @@ class ChatSocket {
     };
   }
 
-  // --- Các việc client gửi lên server -----------------------------------
-
-  /** Vào "phòng" của một cuộc trò chuyện để nhận sự kiện của riêng phòng đó. */
   joinConversation(conversationId: string) {
     this.emit(SOCKET_EVENTS.joinConversation, { conversationId });
   }
 
-  /**
-   * Gửi tin nhắn và CHỜ server trả lời, để biết tin có được lưu không (ví dụ bị từ chối vì đã chặn
-   * nhau). Từ chối thì Promise bị reject kèm câu báo lỗi của server. Tin mới hiện lên qua sự kiện
-   * `newMessage`, không phải qua kết quả của hàm này.
-   *
-   * Ảnh: gửi `imageUrl` là đường dẫn trả về từ POST /uploads (không gửi base64 nữa).
-   * File: `type = "file"` kèm `fileUrl`, `fileName`, `fileSize`.
-   */
+  // Chờ ack của server để biết tin có được lưu không (từ chối thì reject). Tin mới hiện qua sự kiện newMessage.
   sendMessage(payload: {
     conversationId: string;
     content: string;
@@ -176,15 +142,12 @@ class ChatSocket {
     );
   }
 
-  /** Ghim hoặc bỏ ghim một tin. Kết quả về qua sự kiện `messageUpdated` (có `pinnedAt`). */
+  // Kết quả về qua sự kiện messageUpdated.
   pinMessage(payload: { messageId: string; pinned: boolean }) {
     return this.request(SOCKET_EVENTS.pinMessage, payload);
   }
 
-  /**
-   * Đánh dấu chưa đọc từ một tin của người kia trở xuống. Giao diện đổi khi nhận `messagesUnread`
-   * (server gửi cả cho người vừa bấm).
-   */
+  // Giao diện đổi khi nhận messagesUnread (server gửi cả cho người vừa bấm).
   markAsUnread(payload: { messageId: string }) {
     return this.request<{ messageIds: string[] }>(
       SOCKET_EVENTS.markAsUnread,
@@ -200,7 +163,6 @@ class ChatSocket {
     this.emit(SOCKET_EVENTS.deleteMessage, payload);
   }
 
-  /** Thả emoji vào tin nhắn, hoặc gỡ nếu mình đã thả rồi. Kết quả về qua sự kiện reactionUpdated. */
   toggleReaction(payload: { messageId: string; emoji: string }) {
     this.emit(SOCKET_EVENTS.toggleReaction, payload);
   }
@@ -213,12 +175,7 @@ class ChatSocket {
     this.emit(SOCKET_EVENTS.markAsRead, payload);
   }
 
-  /**
-   * Đổi trạng thái cá nhân. Gửi chuỗi rỗng cho cả hai để xoá trạng thái.
-   *
-   * Khác các hàm bên trên (gửi xong là thôi), hàm này CHỜ server trả lời để
-   * hộp thoại biết lưu thành công hay thất bại.
-   */
+  // Chờ server trả lời để hộp thoại biết lưu thành công hay thất bại.
   updateStatus(payload: { statusEmoji: string; statusText: string }) {
     return new Promise<void>((resolve, reject) => {
       if (!this.socket) {
@@ -248,10 +205,7 @@ class ChatSocket {
     });
   }
 
-  /**
-   * Gửi một sự kiện và chờ phản hồi (ack) của server. Server trả `{ status: "error", message }`
-   * thì reject với đúng câu đó; quá 5 giây không thấy trả lời cũng reject.
-   */
+  // Chờ ack của server: status "error" hoặc quá 5 giây thì reject.
   private request<Response extends object = object>(
     event: string,
     payload: unknown,

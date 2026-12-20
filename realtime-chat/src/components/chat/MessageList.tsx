@@ -3,6 +3,7 @@
 import { AlertCircle, Loader2 } from "lucide-react";
 import { useRef } from "react";
 
+import { ChannelIcon } from "./ChannelIcon";
 import { ChatAvatar } from "./ChatAvatar";
 import { MessageRow } from "./MessageRow";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,6 @@ function DateSeparator({ label }: { label: string }) {
   );
 }
 
-/** Khung xương trong lúc tải lịch sử, có hình dạng giống các hàng tin nhắn thật. */
 function MessageSkeleton() {
   return (
     <div role="status" aria-label="Loading messages" className="space-y-5 px-5 py-6">
@@ -42,10 +42,25 @@ function MessageSkeleton() {
   );
 }
 
-/** Đầu cuộc trò chuyện: giới thiệu người kia, giống phần mở đầu một DM trên Slack. */
 function ConversationIntro() {
-  const { other } = useChatParticipants();
-  if (!other) return null;
+  const { other, conversation } = useChatParticipants();
+  if (!conversation) return null;
+
+  if (!other) {
+    return (
+      <div className="px-5 pt-8 pb-4">
+        <ChannelIcon
+          isPrivate={conversation.isPrivate}
+          className="size-8 text-ink-2"
+        />
+        <h2 className="mt-3 max-w-none text-xl">#{conversation.name}</h2>
+        <p className="mt-1 text-sm text-muted">
+          {conversation.description ||
+            `This is the start of the #${conversation.name} channel.`}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="px-5 pt-8 pb-4">
@@ -59,12 +74,7 @@ function ConversationIntro() {
   );
 }
 
-/**
- * Ô cố định ở đầu danh sách khi còn tin cũ để tải. Luôn cao bằng nhau dù đang tải, lỗi
- * hay rảnh, nếu không mỗi lần đổi trạng thái danh sách sẽ nhảy lên nhảy xuống.
- *
- * `onRetry` vẫn là prop vì hàm tải tin cũ cần khung cuộn (ref) mà chỉ MessageList giữ.
- */
+/** Luôn cao bằng nhau dù đang tải, lỗi hay rảnh, nếu không danh sách nhảy lên nhảy xuống. */
 function OlderMessagesSlot({ onRetry }: { onRetry: () => void }) {
   const loading = useChatStore((state) => state.loadingOlder);
   const error = useChatStore((state) => state.olderError);
@@ -85,7 +95,6 @@ function OlderMessagesSlot({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** Tải lịch sử thất bại: báo lỗi kèm nút thử lại. */
 function LoadError() {
   const retryMessages = useChatStore((state) => state.retryMessages);
 
@@ -105,11 +114,6 @@ function LoadError() {
   );
 }
 
-/**
- * Danh sách tin nhắn của đoạn chat đang mở.
- * Cuộn lên đầu thì tải thêm tin cũ (`useOlderMessages`), có tin mới thì tự cuộn xuống
- * (`useStickToBottom`), cách sắp xếp các dòng tính ở `layoutMessages`.
- */
 export function MessageList() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -117,14 +121,13 @@ export function MessageList() {
   const loading = useChatStore((state) => state.messagesLoading);
   const error = useChatStore((state) => state.messagesError);
   const hasMore = useChatStore((state) => state.hasMoreMessages);
-  const { me, other } = useChatParticipants();
+  const { me, conversation } = useChatParticipants();
 
   const { loadOlder, loadIfNearTop } = useOlderMessages(scrollRef);
   const { bottomRef, updateStickiness } = useStickToBottom(scrollRef);
-  // Cuộn tới tin được chọn từ kết quả tìm kiếm / tin đã ghim / tin đã lưu (nếu có yêu cầu).
   useJumpToMessage();
 
-  if (!me || !other) return null;
+  if (!me || !conversation) return null;
 
   const groups = layoutMessages(messages, me.id);
 

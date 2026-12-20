@@ -1,28 +1,13 @@
 import type { ReactNode } from "react";
 
-/**
- * Định dạng chữ kiểu Slack. Hàm này trả về các phần tử React, KHÔNG sinh ra chuỗi HTML,
- * nên nội dung người dùng gõ không thể chèn thẻ <script> hay mã độc vào trang.
- *
- *   *đậm*   _nghiêng_   ~gạch ngang~   `code`   ```khối code```   https://link
- *   > trích dẫn (dòng bắt đầu bằng dấu >)
- */
-
-// Một dòng trích dẫn: "> nội dung" (dấu cách sau > có cũng được, không có cũng được).
 const QUOTE_LINE = /^>\s?(.*)$/;
 
-// Khối code nhiều dòng: ```...```
 const CODE_BLOCK = /```\n?([\s\S]*?)```/g;
 
-// Các kiểu định dạng trong một dòng. Mỗi nhóm trong ngoặc là một kiểu:
-//   nhóm 1: `code`
-//   nhóm 2: *đậm* / _nghiêng_ / ~gạch~ (phải đứng riêng, không dính vào chữ liền kề,
-//           để "snake_case_name" không bị biến thành chữ nghiêng)
-//   nhóm 3: đường link http/https
+// Nhóm 1: `code`; nhóm 2: *đậm* / _nghiêng_ / ~gạch~ (không dính chữ liền kề để snake_case_name không thành chữ nghiêng); nhóm 3: link.
 const INLINE_TOKEN =
   /(`[^`\n]+`)|(?<![\p{L}\p{N}])(\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)(?![\p{L}\p{N}])|(https?:\/\/[^\s<]+)/gu;
 
-/** Xử lý phần chữ trong một dòng (không có khối code). */
 function formatInline(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let cursor = 0;
@@ -32,7 +17,6 @@ function formatInline(text: string, keyPrefix: string): ReactNode[] {
     const start = match.index;
     const key = `${keyPrefix}-${start}`;
 
-    // Chữ thường nằm giữa hai đoạn được định dạng.
     if (start > cursor) {
       nodes.push(text.slice(cursor, start));
     }
@@ -47,7 +31,6 @@ function formatInline(text: string, keyPrefix: string): ReactNode[] {
         </code>,
       );
     } else if (styled) {
-      // Bên trong *đậm* vẫn có thể có _nghiêng_, nên gọi lại chính hàm này.
       const inner = formatInline(styled.slice(1, -1), key);
       const marker = styled[0];
 
@@ -59,7 +42,7 @@ function formatInline(text: string, keyPrefix: string): ReactNode[] {
         nodes.push(<s key={key}>{inner}</s>);
       }
     } else if (url) {
-      // Dấu câu ở cuối ("xem https://a.com.") không thuộc về link.
+      // Dấu câu ở cuối không thuộc về link.
       const link = url.replace(/[.,;:!?)\]]+$/, "");
 
       nodes.push(
@@ -90,20 +73,15 @@ function formatInline(text: string, keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
-/**
- * Xử lý một đoạn chữ (không có khối code): gom các dòng liền nhau bắt đầu bằng ">" thành
- * một khung trích dẫn, các dòng còn lại định dạng như thường.
- */
 function formatLines(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let plainLines: string[] = [];
   let quoteLines: string[] = [];
-  // Vị trí dòng (dùng làm key cho React, để mỗi phần tử có key khác nhau).
   let lineIndex = 0;
 
   const flushPlain = () => {
     if (plainLines.length === 0) return;
-    // Giữ nguyên dấu xuống dòng giữa các dòng thường (khung tin nhắn dùng whitespace-pre-wrap).
+    // Giữ \n giữa các dòng vì khung tin dùng whitespace-pre-wrap.
     nodes.push(...formatInline(plainLines.join("\n"), `${keyPrefix}p${lineIndex}`));
     plainLines = [];
   };
@@ -135,16 +113,14 @@ function formatLines(text: string, keyPrefix: string): ReactNode[] {
   flushPlain();
   flushQuote();
 
-  // Không cần thêm "\n" trước/sau khung trích dẫn: <blockquote> là khối nên tự xuống dòng.
   return nodes;
 }
 
-/** Biến nội dung một tin nhắn thành các phần tử React đã định dạng. */
 export function formatMessage(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let cursor = 0;
 
-  // Bước 1: tách các khối ``` ``` ra trước, vì bên trong khối code không định dạng gì nữa.
+  // Tách khối ``` trước vì bên trong khối code không định dạng gì nữa.
   for (const match of text.matchAll(CODE_BLOCK)) {
     const start = match.index;
 
@@ -164,7 +140,6 @@ export function formatMessage(text: string): ReactNode[] {
     cursor = start + match[0].length;
   }
 
-  // Bước 2: phần còn lại là chữ thường: tách trích dẫn, rồi định dạng trong dòng.
   if (cursor < text.length) {
     nodes.push(...formatLines(text.slice(cursor), `t${cursor}`));
   }

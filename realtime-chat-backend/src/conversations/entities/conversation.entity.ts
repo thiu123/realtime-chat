@@ -14,20 +14,42 @@ import {
 import { Message } from '../../messages/entities/message.entity';
 import { User } from '../../users/entities/user.entity';
 
-/**
- * Bảng `conversations`: một cuộc trò chuyện 1-1 giữa 2 người.
- * lastMessage / lastMessageAt được lưu sẵn ở đây để hiển thị danh sách chat
- * mà không phải truy vấn bảng messages cho từng dòng.
- */
+export enum ConversationType {
+  DIRECT = 'direct',
+  CHANNEL = 'channel',
+}
+
 @Entity('conversations')
 export class Conversation {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  /**
-   * Quan hệ nhiều-nhiều với users: một cuộc trò chuyện có nhiều người, một người
-   * có nhiều cuộc trò chuyện. Lưu ở bảng nối `conversation_participants`.
-   */
+  @Column({
+    type: 'enum',
+    enum: ConversationType,
+    default: ConversationType.DIRECT,
+  })
+  type!: ConversationType;
+
+  // Chỉ channel mới có tên; unique để không trùng, DM để null (MySQL cho phép nhiều null).
+  @Column({ type: 'varchar', length: 80, nullable: true, unique: true })
+  name!: string | null;
+
+  @Column({ type: 'varchar', length: 250, nullable: true })
+  description!: string | null;
+
+  @Column({ name: 'is_private', type: 'boolean', default: false })
+  isPrivate!: boolean;
+
+  // Không có khoá ngoại: người tạo bị xoá thì channel vẫn còn.
+  @Column({
+    name: 'created_by_id',
+    type: 'varchar',
+    length: 36,
+    nullable: true,
+  })
+  createdById!: string | null;
+
   @ManyToMany(() => User)
   @JoinTable({
     name: 'conversation_participants',
@@ -44,11 +66,7 @@ export class Conversation {
   })
   lastMessageId!: string | null;
 
-  /**
-   * Cố ý không tạo khoá ngoại ở cột này: messages đã trỏ ngược về conversations
-   * (xoá cuộc trò chuyện thì xoá tin nhắn), thêm khoá ngoại theo chiều kia sẽ
-   * thành vòng tròn và MySQL không xoá dây chuyền được.
-   */
+  // Cố ý không có khoá ngoại: messages đã trỏ ngược về conversations, thêm chiều này sẽ thành vòng tròn khi xoá dây chuyền.
   @ManyToOne(() => Message, {
     nullable: true,
     createForeignKeyConstraints: false,
@@ -81,6 +99,6 @@ export class Conversation {
   })
   updatedAt!: Date;
 
-  /** Không phải cột trong DB: ConversationsService tính rồi gắn vào trước khi trả về. */
+  // Không phải cột DB: ConversationsService tính rồi gắn vào.
   unreadCount?: number;
 }

@@ -2,6 +2,7 @@
 
 import { BellOff, Pencil } from "lucide-react";
 
+import { ChannelIcon } from "./ChannelIcon";
 import { ChatAvatar } from "./ChatAvatar";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/stores/chat.store";
@@ -12,13 +13,6 @@ import {
 import { useUiStore } from "@/stores/ui.store";
 import type { Conversation } from "@/types/chat";
 
-/**
- * Một dòng trong mục "Direct messages" của sidebar: avatar nhỏ, tên, số tin chưa đọc.
- * Có tin chưa đọc thì tên đậm và sáng hơn, giống Slack.
- *
- * - Có bản nháp chưa gửi (và không phải đoạn đang mở): hiện icon bút chì.
- * - Đã tắt thông báo: hiện icon chuông gạch, tên không đậm và số chưa đọc hiện mờ.
- */
 export function ConversationItem({
   conversation,
 }: {
@@ -26,7 +20,7 @@ export function ConversationItem({
 }) {
   const { user, unreadCount } = conversation;
 
-  // Trả về boolean ngay trong selector: đổi đoạn chat thì chỉ dòng cũ và dòng mới vẽ lại.
+  // Trả về boolean trong selector để đổi đoạn chat chỉ vẽ lại dòng cũ và dòng mới.
   const isActive = useChatStore(
     (state) => state.activeConversationId === conversation.id,
   );
@@ -40,12 +34,10 @@ export function ConversationItem({
   const setMobileListOpen = useUiStore((state) => state.setMobileListOpen);
 
   const hasUnread = unreadCount > 0;
-  // Đoạn chat đã tắt thông báo thì không "gọi" người dùng bằng chữ đậm.
   const highlight = hasUnread && !muted;
 
   const handleClick = () => {
     setActiveConversationId(conversation.id);
-    // Màn hình nhỏ: chọn xong thì chuyển sang khung chat.
     setMobileListOpen(false);
   };
 
@@ -63,17 +55,24 @@ export function ConversationItem({
         !isActive && (highlight ? "font-semibold text-board-type" : "text-board-muted"),
       )}
     >
-      <ChatAvatar
-        src={user.avatar}
-        alt={user.name}
-        size="xs"
-        online={user.online}
-        surface={isActive ? "paper" : "board"}
-      />
+      {user ? (
+        <ChatAvatar
+          src={user.avatar}
+          alt={user.name}
+          size="xs"
+          online={user.online}
+          surface={isActive ? "paper" : "board"}
+        />
+      ) : (
+        <ChannelIcon
+          isPrivate={conversation.isPrivate}
+          className="size-5 shrink-0 p-0.5"
+        />
+      )}
 
-      <span className="min-w-0 flex-1 truncate">{user.name}</span>
+      <span className="min-w-0 flex-1 truncate">{conversation.name}</span>
 
-      {user.statusEmoji && (
+      {user?.statusEmoji && (
         <span
           role="img"
           aria-label={user.statusText || "Status"}

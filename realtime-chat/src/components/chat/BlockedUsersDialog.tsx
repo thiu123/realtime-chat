@@ -18,14 +18,12 @@ import { getErrorMessage } from "@/lib/errors";
 import { useModerationStore } from "@/stores/moderation.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/** Danh sách người mình đã chặn, kèm nút bỏ chặn. Mở từ menu tài khoản. */
 export function BlockedUsersDialog() {
   const open = useUiStore((state) => state.blockedDialogOpen);
   const setOpen = useUiStore((state) => state.setBlockedDialogOpen);
   const showNotice = useUiStore((state) => state.showNotice);
   const blockedUsers = useModerationStore((state) => state.blockedUsers);
 
-  // Id người đang được bỏ chặn, để khoá nút của đúng dòng đó.
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const handleUnblock = async (userId: string) => {

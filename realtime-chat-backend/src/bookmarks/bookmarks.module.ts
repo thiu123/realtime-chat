@@ -10,7 +10,6 @@ import { MessageBookmark } from './entities/message-bookmark.entity';
 @Module({
   imports: [
     TypeOrmModule.forFeature([MessageBookmark]),
-    // Lưu tin cần đọc tin và kiểm tra người lưu có thuộc cuộc trò chuyện hay không.
     MessagesModule,
     ConversationsModule,
   ],

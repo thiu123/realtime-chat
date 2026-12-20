@@ -5,18 +5,12 @@ import { useEffect } from "react";
 
 import { useUiStore } from "@/stores/ui.store";
 
-/** Thông báo tự tắt sau bấy nhiêu mili-giây. */
 const NOTICE_MS = 5000;
 
-/**
- * Thông báo nhẹ ở đầu khung chat, cho những việc không đáng một hộp thoại: ghim lỗi, không tìm
- * thấy tin cần cuộn tới, báo cáo đã gửi... Bất cứ đâu cũng gọi `useUiStore.showNotice(text)`.
- */
 export function ChatNotice() {
   const notice = useUiStore((state) => state.notice);
   const clearNotice = useUiStore((state) => state.clearNotice);
 
-  // Có thông báo mới (kể cả cùng nội dung) thì hẹn giờ lại từ đầu.
   useEffect(() => {
     if (!notice) return;
 

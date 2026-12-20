@@ -10,16 +10,17 @@ import { makeSnippet } from "@/lib/search";
 import { useChatStore } from "@/stores/chat.store";
 import type { MessageSnippet } from "@/types/chat";
 
-/** Một kết quả tìm thấy trong NỘI DUNG tin nhắn. Bấm để mở đoạn chat và cuộn tới tin đó. */
 function MessageSearchResultItem({ result }: { result: MessageSnippet }) {
   const keyword = useChatStore((state) => state.searchKeyword);
-  // Tên người đang chat cùng trong đoạn chat chứa tin này (chuỗi nguyên thuỷ nên selector an toàn).
-  const partner = useChatStore(
-    (state) =>
-      state.conversations.find(
-        (conversation) => conversation.id === result.conversationId,
-      )?.user.name ?? "",
-  );
+  // Chuỗi nguyên thuỷ nên selector an toàn.
+  const partner = useChatStore((state) => {
+    const source = state.conversations.find(
+      (conversation) => conversation.id === result.conversationId,
+    );
+    if (!source) return "";
+
+    return source.type === "channel" ? `#${source.name}` : source.name;
+  });
 
   const date = new Date(result.timestamp);
 
@@ -49,10 +50,6 @@ function MessageSearchResultItem({ result }: { result: MessageSnippet }) {
   );
 }
 
-/**
- * Mục "Messages" của sidebar khi đang tìm kiếm: các tin có chứa từ khoá ở ô tìm trên thanh trên cùng.
- * Danh sách đoạn chat ở mục Direct messages vẫn lọc theo tên người như cũ.
- */
 export function MessageSearchResults() {
   const { query, results, loading, error } = useMessageSearch();
 

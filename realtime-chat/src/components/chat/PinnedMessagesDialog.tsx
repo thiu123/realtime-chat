@@ -17,10 +17,6 @@ import { getErrorMessage } from "@/lib/errors";
 import { useChatStore } from "@/stores/chat.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/**
- * Danh sách tin đã ghim của đoạn chat đang mở. Bấm một tin để cuộn tới nó, hoặc bỏ ghim ngay tại đây.
- * Mở/đóng qua `pinnedDialogOpen` ở ui.store; danh sách nằm ở chat.store và tự cập nhật realtime.
- */
 export function PinnedMessagesDialog() {
   const open = useUiStore((state) => state.pinnedDialogOpen);
   const setOpen = useUiStore((state) => state.setPinnedDialogOpen);

@@ -1,9 +1,11 @@
 "use client";
 
-import { Ban, Flag, ImageIcon, UserCheck, X } from "lucide-react";
+import { Ban, Flag, ImageIcon, UserCheck } from "lucide-react";
 import { useState } from "react";
 
+import { ChannelDetailPanel } from "./ChannelDetailPanel";
 import { ChatAvatar } from "./ChatAvatar";
+import { DetailsPanelHeader } from "./DetailsPanelHeader";
 import { Button } from "@/components/ui/button";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { blockUser, unblockUser } from "@/hooks/useModerationActions";
@@ -13,7 +15,6 @@ import { useChatStore } from "@/stores/chat.store";
 import { selectIsBlocked, useModerationStore } from "@/stores/moderation.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/** Ảnh đã gửi trong cuộc trò chuyện này, lấy từ chính các tin nhắn đang mở. */
 function SharedPhotos() {
   const userName = useChatParticipants().other?.name ?? "";
   const messages = useChatStore((state) => state.messages);
@@ -62,10 +63,7 @@ function SharedPhotos() {
   );
 }
 
-/**
- * Chặn / bỏ chặn và báo cáo người đang chat cùng. Chặn là hai chiều nên phải xác nhận trước;
- * bỏ chặn thì không cần. Panel gắn `key` theo người để trạng thái "đang xác nhận" không dính sang người khác.
- */
+/** Panel gắn `key` theo người để trạng thái "đang xác nhận" không dính sang người khác. */
 function SafetyActions() {
   const { other } = useChatParticipants();
   const isBlocked = useModerationStore(selectIsBlocked(other?.id));
@@ -138,30 +136,19 @@ function SafetyActions() {
   );
 }
 
-/** Cột phải: thông tin của người đang chat cùng, ảnh đã chia sẻ, chặn và báo cáo. */
 export function UserDetailPanel() {
-  const { other: user } = useChatParticipants();
-  const setDetailsOpen = useUiStore((state) => state.setDetailsOpen);
+  const { other: user, conversation } = useChatParticipants();
 
+  if (conversation?.type === "channel") {
+    return <ChannelDetailPanel key={conversation.id} />;
+  }
   if (!user) return null;
 
   const status = formatStatus(user);
 
   return (
     <div className="flex h-full flex-col bg-paper">
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-rule pr-3 pl-5">
-        <h2 className="text-lg">Details</h2>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setDetailsOpen(false)}
-          aria-label="Close details"
-          title="Close details"
-          className="[@media(pointer:coarse)]:size-11"
-        >
-          <X />
-        </Button>
-      </div>
+      <DetailsPanelHeader title="Details" />
 
       <div className="pane-scroll min-h-0 flex-1">
         <div className="p-5">

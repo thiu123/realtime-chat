@@ -15,25 +15,10 @@ import { cn } from "@/lib/utils";
 import { useChatStore } from "@/stores/chat.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/**
- * Màn hình chat chính, bố cục kiểu Slack:
- * thanh trên cùng (tìm kiếm) | sidebar tối | khung chat | panel thông tin (tuỳ chọn).
- *
- * Dưới 64rem chỉ hiện một cột: danh sách chat hoặc khung chat, bấm nút menu để quay lại danh sách.
- *
- * Toàn bộ phần "chạy ngầm" được tách ra hook để file này chỉ còn phần bố cục:
- * - useRequireAuth : chưa đăng nhập thì đá về /login
- * - useChatSocket  : kết nối realtime, đổ sự kiện vào store
- * - useChatData    : gọi REST API nạp dữ liệu vào store
- * - useUnreadTitle : hiện số tin chưa đọc trên tiêu đề tab
- *
- * Các component con không nhận props: chúng tự đọc chat.store / ui.store.
- * Panel nào đang mở nằm ở ui.store, nên nút đóng/mở ở đâu cũng gọi thẳng được.
- */
 export default function ChatPage() {
   const { user } = useRequireAuth();
 
-  // Gọi useChatSocket trước useChatData để socket sẵn sàng khi cần emit.
+  // useChatSocket trước useChatData để socket sẵn sàng khi cần emit.
   useChatSocket();
   useChatData();
   useUnreadTitle();
@@ -48,7 +33,6 @@ export default function ChatPage() {
   if (!user) return null;
   if (loading) return <ChatLoadingScreen />;
 
-  // Trên màn hình nhỏ: chưa chọn chat hoặc đang mở menu thì hiện danh sách, ngược lại hiện khung chat.
   const showListOnSmall = mobileListOpen || !hasActiveConversation;
 
   return (
@@ -86,9 +70,7 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* Một lightbox dùng chung, mở bằng useUiStore.openLightbox(). */}
       <ImageLightbox />
-      {/* Ghim, tin đã lưu, đã chặn, đổi mật khẩu, báo cáo: mỗi hộp thoại tự đọc ui.store. */}
       <ChatDialogs />
     </div>
   );

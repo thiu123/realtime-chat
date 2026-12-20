@@ -6,7 +6,7 @@ Backend nằm ở `../realtime-chat-backend` (NestJS, cổng 5000).
 
 ## Người dùng
 
-Chủ dự án mới học backend. Trả lời bằng **tiếng Việt**. Chú thích trong code cũng bằng tiếng Việt, giải thích "tại sao".
+Chủ dự án mới học backend. Trả lời bằng **tiếng Việt**. **Ít comment**: chỉ viết khi giải thích một "tại sao" mà đọc code không thể biết, tối đa một dòng tiếng Việt; không JSDoc nhắc lại tên hàm hay props (chủ dự án đã yêu cầu bớt comment).
 
 ## Lệnh
 
@@ -51,6 +51,14 @@ Quy ước:
 - "Mình" và "người kia" lấy bằng `useChatParticipants()`.
 - Ngoại lệ: khối giao diện dùng chung, hiển thị dữ liệu khác nhau ở nhiều nơi, vẫn nhận props như thẻ HTML: `components/ui/*`, `ChatAvatar`, `EmptyState`, `EmojiPickerPanel`, `EmojiPickerButton`, `ImageAttachmentPreview`, `FileAttachmentPreview`, `FileTypeIcon`, `HighlightedText`, `SnippetListItem`, các ô form ở `components/auth/`. `FileAttachmentCard({ message })` và `MessageSearchResultItem({ result })` vẫn theo quy tắc "một thứ định danh dòng".
 - Selector zustand phải trả về giá trị có sẵn trong state hoặc giá trị nguyên thuỷ (boolean, string). Trả về object/mảng MỚI mỗi lần (`state => ({ a, b })`, `.filter(...)`) sẽ làm component vẽ lại vô hạn.
+
+## Channel
+
+- `Conversation` (types/chat.ts) có `type: "direct" | "channel"`, `name` (chat 1-1: tên người kia; channel: tên không có `#`), `members` (mọi thành viên, kể cả mình) và `user` (chỉ chat 1-1). Component cần "ai là người gửi" dùng `useChatParticipants().findMember(id)`; `other` chỉ có ở chat 1-1, `isChannel` để rẽ nhánh.
+- Sidebar tách "Channels" (xếp theo tên) và "Direct messages". Menu "+" ở Channels (`ChannelsMenu`) mở `CreateChannelDialog` / `BrowseChannelsDialog`; "Add people" mở `AddMembersDialog`; cờ mở/đóng ở `ui.store`. Panel chi tiết tự đổi sang `ChannelDetailPanel` (sửa tên/mô tả, thành viên, rời, xoá) khi đang mở channel.
+- Hành động channel là hàm export ở `hooks/useChannelActions.ts` (`createChannel`, `joinChannel`, `leaveChannel`, `deleteChannel`, `updateChannel`, `addChannelMembers`): gọi REST rồi `upsertConversation` / `removeConversation` vào `chat.store`; lỗi ném lên cho hộp thoại hiện. Socket `conversationUpdated` / `conversationRemoved` (useChatSocket) cũng đi qua hai hàm store này nên người khác thấy thay đổi ngay; `upsertConversation` giữ `unreadCount` đã có vì server không gửi.
+- Channel không hiện dấu Sent/Seen. Tin của người đã rời channel hiện tên "Former member".
+- Chỉ nhớ MỘT người đang gõ mỗi lúc (`chat.store.typing`), nên channel đông người gõ cùng lúc sẽ chỉ hiện người gõ gần nhất.
 
 ## Hợp đồng với backend (đừng phá)
 

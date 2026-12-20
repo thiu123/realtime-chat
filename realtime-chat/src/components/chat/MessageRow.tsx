@@ -16,7 +16,6 @@ import { selectIsSaved, useSavedStore } from "@/stores/saved.store";
 import { useUiStore } from "@/stores/ui.store";
 import type { MessageListItem } from "@/types/chat";
 
-/** Tin nhắn chỉ toàn emoji thì hiển thị to hơn. */
 function isOnlyEmoji(text: string): boolean {
   const withoutEmoji = text
     .replace(/(\p{Emoji_Presentation}|\p{Extended_Pictographic})/gu, "")
@@ -35,37 +34,28 @@ function formatFullDate(timestamp: string): string {
   return isNaN(date.getTime()) ? "" : format(date, "PPPp");
 }
 
-/**
- * Một tin nhắn kiểu Slack: hàng phẳng căn trái, avatar + tên + giờ ở tin đầu của mỗi cụm,
- * các tin nối tiếp chỉ có nội dung.
- *
- * Chỉ nhận `item` (tin nhắn + cách hiển thị đã tính sẵn ở `layoutMessages`). Người gửi là ai,
- * có đang sửa không... đều tự đọc từ store.
- */
 export function MessageRow({ item }: { item: MessageListItem }) {
   const { message, compact, status } = item;
 
-  const { me, other } = useChatParticipants();
-  // So sánh ngay trong selector để dòng này chỉ vẽ lại khi CHÍNH NÓ bắt đầu / thôi sửa.
+  const { me, findMember, isChannel } = useChatParticipants();
+  // So sánh trong selector để dòng này chỉ vẽ lại khi chính nó bắt đầu / thôi sửa.
   const isEditing = useChatStore(
     (state) => state.editingMessageId === message.id,
   );
-  // Tin vừa được cuộn tới từ kết quả tìm kiếm / tin đã ghim / tin đã lưu: nổi bật vài giây.
   const isHighlighted = useChatStore(
     (state) => state.highlightedMessageId === message.id,
   );
   const isSaved = useSavedStore(selectIsSaved(message.id));
   const openLightbox = useUiStore((state) => state.openLightbox);
 
-  const isMine = message.senderId === me?.id;
-  const sender = isMine ? me : other;
-  if (!sender) return null;
+  if (!me) return null;
+  const sender = findMember(message.senderId);
 
   const emojiOnly = message.content ? isOnlyEmoji(message.content) : false;
   const time = formatSentTime(message.timestamp);
 
   return (
-    // `id` để useJumpToMessage tìm đúng dòng này khi cần cuộn tới.
+    // `id` để useJumpToMessage tìm đúng dòng khi cần cuộn tới.
     <div
       id={`message-${message.id}`}
       className={cn(
@@ -162,7 +152,7 @@ export function MessageRow({ item }: { item: MessageListItem }) {
 
             {message.reactions.length > 0 && <ReactionBar message={message} />}
 
-            {status && (
+            {status && !isChannel && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                 {status === "seen" ? (
                   <CheckCheck aria-hidden="true" className="size-3.5 text-accent-2" />

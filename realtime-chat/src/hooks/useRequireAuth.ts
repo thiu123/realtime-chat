@@ -5,12 +5,7 @@ import { useEffect } from "react";
 
 import { useAuthStore } from "@/stores/auth.store";
 
-/**
- * Chặn trang cần đăng nhập: chưa có user thì đá về /login.
- *
- * Phải đợi `_hasHydrated` vì Zustand đọc localStorage ở phía client, ngay lần
- * render đầu tiên `user` luôn là null dù thực ra đã đăng nhập rồi.
- */
+// Đợi _hasHydrated: lần render đầu user luôn null dù thực ra đã đăng nhập.
 export function useRequireAuth() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
@@ -24,10 +19,6 @@ export function useRequireAuth() {
   return { user };
 }
 
-/**
- * Ngược lại với useRequireAuth: đã đăng nhập rồi thì không cần xem
- * trang login/signup nữa, chuyển thẳng vào màn hình chat.
- */
 export function useRedirectIfAuthenticated() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);

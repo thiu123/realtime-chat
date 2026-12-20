@@ -5,10 +5,7 @@ import { App } from 'supertest/types';
 
 import { AppModule } from './../src/app.module';
 
-/**
- * Test e2e: dựng cả ứng dụng rồi gọi HTTP thật vào nó.
- * Cần MySQL đang chạy vì AppModule có kết nối database.
- */
+// Cần MySQL đang chạy vì AppModule kết nối database.
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
 
@@ -18,7 +15,6 @@ describe('AppController (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
-    // Đặt prefix giống hệt main.ts để đường dẫn trong test khớp với thực tế.
     app.setGlobalPrefix('api');
     await app.init();
   });

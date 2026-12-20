@@ -3,12 +3,10 @@
 import { X } from "lucide-react";
 
 interface ImageAttachmentPreviewProps {
-  /** Địa chỉ ảnh đã tải lên server, đang chờ gửi. */
   src: string;
   onRemove: () => void;
 }
 
-/** Ảnh xem trước nằm trong khung soạn tin, kèm nút bỏ chọn. */
 export function ImageAttachmentPreview({
   src,
   onRemove,

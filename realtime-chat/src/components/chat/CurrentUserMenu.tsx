@@ -47,10 +47,6 @@ import { useNotificationStore } from "@/stores/notification.store";
 import { useThemeStore } from "@/stores/theme.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/**
- * Ảnh đại diện của mình ở góc phải thanh trên cùng, bấm vào ra menu:
- * đặt trạng thái / đổi ảnh đại diện / chủ đề sáng-tối / thông báo / đăng xuất.
- */
 export function CurrentUserMenu() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
@@ -59,7 +55,7 @@ export function CurrentUserMenu() {
   const status = formatStatus(user);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // Hộp thoại trạng thái nằm NGOÀI menu: menu đóng lại thì hộp thoại vẫn còn.
+  // Hộp thoại nằm ngoài menu để menu đóng lại thì hộp thoại vẫn còn.
   const setStatusDialogOpen = useUiStore((state) => state.setStatusDialogOpen);
   const resetUi = useUiStore((state) => state.reset);
   const setPasswordDialogOpen = useUiStore((state) => state.setPasswordDialogOpen);
@@ -77,11 +73,7 @@ export function CurrentUserMenu() {
     (state) => state.setSoundEnabled,
   );
 
-  /**
-   * Bật thông báo hệ điều hành. Phải xin quyền ngay trong cú bấm này: trình duyệt (nhất là Safari)
-   * từ chối hộp thoại xin quyền nếu nó không đến từ thao tác của người dùng.
-   * Chỉ lưu "bật" khi được cấp quyền, nếu không công tắc sẽ sáng mà chẳng có thông báo nào hiện.
-   */
+  /** Phải xin quyền ngay trong cú bấm (Safari từ chối nếu không); chỉ lưu "bật" khi được cấp quyền. */
   const handleDesktopChange = async (checked: boolean) => {
     if (!checked) {
       setDesktopEnabled(false);
@@ -93,8 +85,7 @@ export function CurrentUserMenu() {
   };
 
   const handleLogout = () => {
-    // Báo server huỷ refresh token, rồi xoá phiên DÙ báo được hay không (mất mạng cũng phải đăng xuất
-    // được). Phải đọc refresh token TRƯỚC khi clearAuth xoá nó.
+    // Xoá phiên dù báo server được hay không; phải đọc refresh token TRƯỚC khi clearAuth.
     const { refreshToken } = useAuthStore.getState();
     if (refreshToken) {
       void logout(refreshToken).catch((error: unknown) => {
@@ -103,7 +94,7 @@ export function CurrentUserMenu() {
     }
 
     clearAuth();
-    // Xoá luôn dữ liệu chat, nếu không người đăng nhập sau sẽ thấy chat của người trước.
+    // Xoá dữ liệu chat để người đăng nhập sau không thấy chat của người trước.
     resetChat();
     useSavedStore.getState().reset();
     useModerationStore.getState().reset();
@@ -120,7 +111,7 @@ export function CurrentUserMenu() {
 
   return (
     <>
-      {/* modal={false}: nếu không, mở hộp thoại từ một mục menu sẽ làm trang bị khoá chuột. */}
+      {/* modal={false}: nếu không, mở hộp thoại từ mục menu sẽ khoá chuột cả trang. */}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
@@ -218,7 +209,7 @@ export function CurrentUserMenu() {
 
           <DropdownMenuSeparator />
 
-          {/* Đọc quyền của trình duyệt ở đây là an toàn: nội dung menu chỉ được vẽ sau khi mở, ở phía trình duyệt. */}
+          {/* Đọc quyền trình duyệt ở đây an toàn: menu chỉ vẽ sau khi mở, ở phía trình duyệt. */}
           {getNotificationPermission() !== "unsupported" && (
             <DropdownMenuCheckboxItem
               checked={
@@ -226,7 +217,6 @@ export function CurrentUserMenu() {
               }
               disabled={getNotificationPermission() === "denied"}
               onCheckedChange={(checked) => void handleDesktopChange(checked)}
-              // Giữ menu mở để người dùng còn thấy kết quả sau khi trả lời hộp thoại xin quyền.
               onSelect={(event) => event.preventDefault()}
               className="cursor-pointer"
             >

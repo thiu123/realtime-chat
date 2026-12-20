@@ -34,7 +34,6 @@ import {
   isImageExtension,
 } from './uploads.constants';
 
-/** Multer báo "File too large" bằng tiếng Anh; đổi sang thông báo tiếng Việt cho người dùng. */
 @Catch(PayloadTooLargeException)
 class FileTooLargeFilter implements ExceptionFilter {
   catch(exception: PayloadTooLargeException, host: ArgumentsHost) {
@@ -50,15 +49,10 @@ class FileTooLargeFilter implements ExceptionFilter {
   }
 }
 
-/**
- * Tên tệp để gợi ý cho trình duyệt khi tải về. Bỏ ký tự điều khiển và dấu gạch chéo
- * để không chèn thêm header hay đường dẫn lạ vào Content-Disposition.
- */
 function sanitizeDownloadName(name: string) {
   const cleaned = Array.from(name)
     .filter((char) => {
       const code = char.charCodeAt(0);
-      // Bỏ ký tự điều khiển (mã 0-31 và 127), dấu gạch chéo xuôi/ngược và dấu nháy kép.
       return code > 0x1f && code !== 0x7f && !'/\\"'.includes(char);
     })
     .join('')
@@ -70,10 +64,6 @@ function sanitizeDownloadName(name: string) {
 
 @Controller('uploads')
 export class UploadsController {
-  /**
-   * POST /api/uploads - multipart/form-data, field `file`.
-   * Cần đăng nhập. Trả về đường dẫn để client gắn vào tin nhắn (imageUrl / fileUrl).
-   */
   @UseGuards(JwtAuthGuard)
   @UseFilters(FileTooLargeFilter)
   @Post()
@@ -83,12 +73,9 @@ export class UploadsController {
       storage: diskStorage({
         destination: (_req, _file, callback) => {
           const dir = getUploadDir();
-          // Lần upload đầu tiên thư mục chưa có thì tạo.
           mkdirSync(dir, { recursive: true });
           callback(null, dir);
         },
-        // Tên trên đĩa là uuid ngẫu nhiên: không đoán được, không trùng, không dính ký tự lạ
-        // của tên gốc (đường dẫn `../`, tiếng Việt, khoảng trắng...).
         filename: (_req, file, callback) => {
           callback(null, `${randomUUID()}.${getExtension(file.originalname)}`);
         },
@@ -126,32 +113,22 @@ export class UploadsController {
     };
   }
 
-  /**
-   * GET /api/uploads/:filename?name=<tên gợi ý khi tải về>
-   *
-   * KHÔNG cần token: thẻ <img> và liên kết tải không gửi được header Authorization.
-   * Bù lại, tên tệp là uuid ngẫu nhiên (122 bit) nên chỉ ai đã nhận được tin nhắn
-   * chứa đường dẫn mới biết. Đây là cách "liên kết bí mật" - ai có liên kết là xem được.
-   * Muốn chặt hơn thì phải chuyển sang liên kết có chữ ký hết hạn.
-   */
+  // Không cần token: <img> và liên kết tải không gửi được Authorization; bảo vệ bằng uuid ngẫu nhiên (liên kết bí mật).
   @Get(':filename')
   download(
     @Param('filename') filename: string,
     @Query('name') name: string | undefined,
     @Res() res: Response,
   ) {
-    // Chỉ chấp nhận đúng dạng `<uuid>.<đuôi>`; chặn `../` và tên tuỳ ý trước khi đọc đĩa.
     if (!STORED_FILENAME_PATTERN.test(filename)) {
       throw new NotFoundException('Không tìm thấy tệp');
     }
 
     const isImage = isImageExtension(getExtension(filename));
 
-    // nosniff: trình duyệt không được tự đoán lại loại tệp.
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    // Tệp được mở trực tiếp thì coi như trang trống, không chạy được gì.
+    // CSP chặn script khi tệp được mở trực tiếp.
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    // Ảnh hiển thị luôn; còn lại buộc tải về thay vì mở trong trình duyệt.
     if (isImage) {
       res.setHeader('Content-Disposition', 'inline');
     } else {

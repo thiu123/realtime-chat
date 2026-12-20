@@ -1,13 +1,10 @@
 import { cn } from "@/lib/utils";
 
 interface ChatAvatarProps {
-  /** Ảnh base64 hoặc URL. Không có thì hiện chữ cái đầu của tên. */
   src?: string;
   alt: string;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
-  /** true = đang online, false = offline, bỏ trống = không vẽ chỉ báo. */
   online?: boolean;
-  /** Màu nền phía sau avatar, để viền của chỉ báo khớp với nền. */
   surface?: "board" | "paper" | "cotton";
   className?: string;
 }
@@ -28,14 +25,12 @@ const DOT_CLASSES = {
   xl: "size-4 right-0 bottom-0 border-[3px]",
 };
 
-/** Viền cùng màu nền để chấm trông như được khoét ra khỏi avatar; vòng rỗng của offline tô nền và vẽ viền xám. */
 const SURFACE_CLASSES = {
   board: { cut: "border-board", empty: "bg-board ring-board-muted" },
   paper: { cut: "border-paper", empty: "bg-paper ring-muted" },
   cotton: { cut: "border-cotton", empty: "bg-cotton ring-muted" },
 };
 
-/** Mỗi người một màu nền cố định, tính từ tên, để nhận ra nhanh trong danh sách. */
 const TINTS = [
   "bg-avatar-1",
   "bg-avatar-2",
@@ -51,10 +46,6 @@ function tintFor(name: string): string {
   return TINTS[hash % TINTS.length];
 }
 
-/**
- * Ảnh đại diện hình vuông bo góc, giống Slack, kèm chỉ báo online:
- * chấm xanh đặc là đang online, vòng rỗng là offline.
- */
 export function ChatAvatar({
   src,
   alt,

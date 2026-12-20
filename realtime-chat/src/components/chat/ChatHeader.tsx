@@ -2,6 +2,7 @@
 
 import { Bell, BellOff, Info, Phone, Pin, Video } from "lucide-react";
 
+import { ChannelIcon } from "./ChannelIcon";
 import { ChatAvatar } from "./ChatAvatar";
 import { Button } from "@/components/ui/button";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
@@ -13,15 +14,13 @@ import {
 } from "@/stores/notification.store";
 import { useUiStore } from "@/stores/ui.store";
 
-/** Hai nút gọi mới chỉ là giao diện, chưa có chức năng. */
 const PLACEHOLDER_ACTIONS = [
   { icon: Phone, label: "Voice call" },
   { icon: Video, label: "Video call" },
 ];
 
-/** Thanh trên cùng của khung chat: tên + trạng thái của người kia, nút mở panel thông tin. */
 export function ChatHeader() {
-  const { other: user } = useChatParticipants();
+  const { other: user, conversation } = useChatParticipants();
   const detailsOpen = useUiStore((state) => state.detailsOpen);
   const toggleDetails = useUiStore((state) => state.toggleDetails);
   const conversationId = useChatStore((state) => state.activeConversationId);
@@ -30,25 +29,35 @@ export function ChatHeader() {
   const pinnedCount = useChatStore((state) => state.pinnedMessages.length);
   const setPinnedDialogOpen = useUiStore((state) => state.setPinnedDialogOpen);
 
-  if (!user) return null;
+  if (!conversation) return null;
 
   const muteLabel = muted ? "Unmute conversation" : "Mute conversation";
 
   return (
     <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-rule px-5">
       <div className="flex min-w-0 items-center gap-3">
-        <ChatAvatar
-          src={user.avatar}
-          alt={user.name}
-          size="md"
-          online={user.online}
-          surface="paper"
-        />
+        {user ? (
+          <ChatAvatar
+            src={user.avatar}
+            alt={user.name}
+            size="md"
+            online={user.online}
+            surface="paper"
+          />
+        ) : (
+          <ChannelIcon
+            isPrivate={conversation.isPrivate}
+            className="size-6 shrink-0 text-ink-2"
+          />
+        )}
 
         <div className="min-w-0">
-          <h1 className="truncate text-lg leading-tight">{user.name}</h1>
+          <h1 className="truncate text-lg leading-tight">{conversation.name}</h1>
           <p className="truncate text-xs text-muted">
-            {formatStatus(user) || (user.online ? "Online" : "Offline")}
+            {user
+              ? formatStatus(user) || (user.online ? "Online" : "Offline")
+              : conversation.description ||
+                `${conversation.members.length} members`}
           </p>
         </div>
       </div>
@@ -68,7 +77,6 @@ export function ChatHeader() {
           </Button>
         ))}
 
-        {/* Tin đã ghim: số lượng nằm trên nút, bấm để mở danh sách. */}
         <Button
           variant="ghost"
           size="icon"
@@ -88,14 +96,12 @@ export function ChatHeader() {
           )}
         </Button>
 
-        {/* Tắt thông báo: không kêu, không hiện thông báo, không tính vào số trên tiêu đề tab. */}
         <Button
           variant={muted ? "secondary" : "ghost"}
           size="icon"
           onClick={() => toggleMuted(conversationId)}
           aria-pressed={muted}
           title={muteLabel}
-          // Nút bật/tắt (aria-pressed) giữ nhãn cố định; trình đọc màn hình tự đọc "pressed".
           aria-label="Mute conversation"
           className="[@media(pointer:coarse)]:size-11"
         >

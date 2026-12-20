@@ -8,11 +8,9 @@ interface TextFieldProps
   extends Omit<React.ComponentProps<typeof Input>, "id"> {
   id: string;
   label: string;
-  /** Nút phụ nằm bên trong ô nhập, ví dụ nút hiện/ẩn mật khẩu. */
   trailing?: ReactNode;
 }
 
-/** Một ô nhập liệu của form đăng nhập / đăng ký: nhãn phía trên, input bên dưới. */
 export function TextField({
   id,
   label,

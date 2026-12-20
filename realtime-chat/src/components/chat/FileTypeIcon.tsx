@@ -10,7 +10,6 @@ import {
 
 import { getFileExtension } from "@/lib/files";
 
-/** Icon theo đuôi file. Không dùng emoji làm icon (xem quy ước thiết kế). */
 const ICONS: Record<string, LucideIcon> = {
   pdf: FileText,
   doc: FileText,
@@ -29,7 +28,6 @@ const ICONS: Record<string, LucideIcon> = {
   webp: FileImage,
 };
 
-/** Khối giao diện dùng chung (ô soạn tin, dòng tin, danh sách): nhận props như thẻ HTML. */
 export function FileTypeIcon({
   fileName,
   className,

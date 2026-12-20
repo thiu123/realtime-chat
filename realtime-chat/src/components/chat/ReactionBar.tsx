@@ -8,7 +8,6 @@ import { toggleReaction } from "@/hooks/useChatActions";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/types/chat";
 
-/** "You", "You and Bob", "You, Bob and Ann": mình luôn đứng đầu. */
 function describeReactors(
   userIds: string[],
   currentUserId: string,
@@ -23,17 +22,15 @@ function describeReactors(
   return `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
 }
 
-/**
- * Hàng reaction dưới một tin nhắn: mỗi loại emoji là một chip "👍 2".
- * Bấm vào chip để thả/gỡ emoji đó của mình; chip viền đậm là loại mình đã thả.
- */
 export function ReactionBar({ message }: { message: Message }) {
-  const { me, other } = useChatParticipants();
+  const { me, conversation } = useChatParticipants();
   if (!me) return null;
 
-  // Tooltip cần biết userId nào là ai. Chat 1-1 nên chỉ có hai người.
-  const names: Record<string, string> = { [me.id]: "You" };
-  if (other) names[other.id] = other.name;
+  const names: Record<string, string> = {};
+  for (const member of conversation?.members ?? []) {
+    names[member.id] = member.name;
+  }
+  names[me.id] = "You";
 
   return (
     <div
@@ -78,8 +75,7 @@ export function ReactionBar({ message }: { message: Message }) {
           aria-label="Add reaction"
           className={cn(
             "inline-flex h-6 w-8 cursor-pointer items-center justify-center rounded-full border border-rule bg-cotton text-muted transition-[opacity,background-color,color] duration-[var(--dur-micro)] hover:bg-paper-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-10",
-            // Ẩn cho đỡ rối, hiện khi rê chuột / Tab vào tin nhắn, hoặc khi bảng đang mở
-            // (lúc đó focus nằm trong bảng nên tin nhắn không còn :focus-within).
+            // Hiện khi rê chuột / Tab vào tin, hoặc khi bảng đang mở (focus nằm ngoài tin nhắn).
             "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100",
           )}
         >

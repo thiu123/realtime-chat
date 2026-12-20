@@ -1,7 +1,10 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { isUUID } from 'class-validator';
@@ -9,39 +12,39 @@ import { In, Not, Repository } from 'typeorm';
 
 import { Message } from '../messages/entities/message.entity';
 import { User } from '../users/entities/user.entity';
-import { Conversation } from './entities/conversation.entity';
+import {
+  GENERAL_CHANNEL_NAME,
+  isValidChannelName,
+  normalizeChannelName,
+} from './channel-name';
+import { ConversationEvents } from './conversation-events';
+import { AddMembersDto } from './dto/add-members.dto';
+import { CreateChannelDto } from './dto/create-channel.dto';
+import { UpdateChannelDto } from './dto/update-channel.dto';
+import { Conversation, ConversationType } from './entities/conversation.entity';
 
-/**
- * Khi trả cuộc trò chuyện về cho client, nạp kèm:
- * - participants: những người tham gia (để có tên + avatar)
- * - lastMessage: tin nhắn cuối, cùng danh sách người đã đọc nó
- */
 const WITH_PARTICIPANTS_AND_LAST_MESSAGE = {
   participants: true,
   lastMessage: { reads: true },
 } as const;
 
-/**
- * Lưu ý về isUUID: id đến từ WebSocket không được ValidationPipe kiểm tra.
- * Nếu id là undefined, TypeORM sẽ bỏ qua điều kiện `where` và trả về dòng đầu
- * tiên của bảng, nên ta kiểm tra id trước khi truy vấn.
- */
+// id từ WebSocket không qua ValidationPipe: id undefined làm TypeORM bỏ điều kiện where và trả dòng đầu tiên của bảng, nên phải kiểm tra isUUID.
 @Injectable()
-export class ConversationsService {
+export class ConversationsService implements OnModuleInit {
   constructor(
     @InjectRepository(Conversation)
     private readonly conversationRepository: Repository<Conversation>,
-    // Cần repository Message để đếm số tin nhắn chưa đọc.
     @InjectRepository(Message)
     private readonly messageRepository: Repository<Message>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private readonly events: ConversationEvents,
   ) {}
 
-  /**
-   * Lấy cuộc trò chuyện giữa 2 người; chưa có thì tạo mới.
-   * Nhờ vậy client chỉ cần gọi 1 API duy nhất khi bấm vào một người bạn.
-   */
+  onModuleInit() {
+    return this.ensureGeneralChannel();
+  }
+
   async createOrGet(userId: string, participantId: string) {
     if (userId === participantId) {
       throw new BadRequestException('Không thể tự trò chuyện với chính mình');
@@ -52,8 +55,6 @@ export class ConversationsService {
       return existing;
     }
 
-    // Cả 2 người phải có thật trong bảng users (bảng conversation_participants
-    // có khoá ngoại trỏ tới users).
     const users = await this.userRepository.find({
       where: { id: In([userId, participantId]) },
     });
@@ -65,22 +66,15 @@ export class ConversationsService {
       this.conversationRepository.create({ participants: users }),
     );
 
-    // Nạp lại để client nhận luôn tên + avatar của 2 người tham gia.
     return this.findOne(conversation.id);
   }
 
-  /**
-   * Danh sách cuộc trò chuyện của một user, kèm số tin nhắn chưa đọc.
-   * Sắp xếp theo tin nhắn mới nhất giống các app chat thông thường.
-   */
   async findAllByUserId(userId: string) {
     const conversations = await this.findConversationsOfUser(userId);
     if (conversations.length === 0) {
       return [];
     }
 
-    // Lấy các tin do NGƯỜI KHÁC gửi trong những cuộc trò chuyện này,
-    // kèm danh sách người đã đọc.
     const messagesFromOthers = await this.messageRepository.find({
       where: {
         conversationId: In(conversations.map((c) => c.id)),
@@ -89,7 +83,6 @@ export class ConversationsService {
       relations: { reads: true },
     });
 
-    // Tin chưa đọc = tin của người khác mà mình chưa có trong danh sách đã đọc.
     for (const conversation of conversations) {
       conversation.unreadCount = messagesFromOthers.filter(
         (message) =>
@@ -101,10 +94,6 @@ export class ConversationsService {
     return conversations;
   }
 
-  /**
-   * Chỉ id các cuộc trò chuyện của một user (nhẹ hơn findAllByUserId vì không nạp người
-   * tham gia hay đếm chưa đọc). Dùng để giới hạn phạm vi tìm kiếm tin nhắn.
-   */
   async findIdsByUserId(userId: string) {
     if (!isUUID(userId)) {
       return [];
@@ -118,18 +107,18 @@ export class ConversationsService {
     return mine.map((conversation) => conversation.id);
   }
 
-  /** Tìm cuộc trò chuyện chứa đúng 2 người này, không có thì trả về null. */
   private async findBetweenUsers(userId: string, participantId: string) {
     const conversations = await this.findConversationsOfUser(userId);
 
     return (
-      conversations.find((conversation) =>
-        conversation.participants.some((p) => p.id === participantId),
+      conversations.find(
+        (conversation) =>
+          conversation.type === ConversationType.DIRECT &&
+          conversation.participants.some((p) => p.id === participantId),
       ) ?? null
     );
   }
 
-  /** Tìm theo id, trả về null nếu không có (dùng cho luồng nội bộ như ChatGateway). */
   async findById(conversationId: string) {
     if (!isUUID(conversationId)) {
       return null;
@@ -141,11 +130,7 @@ export class ConversationsService {
     });
   }
 
-  /**
-   * Lấy cuộc trò chuyện nếu `userId` thật sự là thành viên của nó.
-   * Trả về null nếu không tồn tại HOẶC không phải thành viên - gộp hai trường hợp
-   * làm một để người ngoài không dò được id nào có tồn tại.
-   */
+  // Gộp 'không tồn tại' và 'không phải thành viên' để người ngoài không dò được id.
   async findByIdForUser(conversationId: string, userId: string) {
     const conversation = await this.findById(conversationId);
     const isParticipant = conversation?.participants.some(
@@ -155,10 +140,7 @@ export class ConversationsService {
     return conversation && isParticipant ? conversation : null;
   }
 
-  /**
-   * Bản REST của findByIdForUser: ném 404 thay vì trả null.
-   * Người ngoài cũng nhận 404 (không phải 403) để không đoán được id nào có thật.
-   */
+  // Người ngoài cũng nhận 404 (không phải 403) để không dò được id nào có thật.
   async findOneForUser(conversationId: string, userId: string) {
     const conversation = await this.findByIdForUser(conversationId, userId);
     if (!conversation) {
@@ -168,7 +150,6 @@ export class ConversationsService {
     return conversation;
   }
 
-  /** Giống findById nhưng ném lỗi 404 nếu không tìm thấy (dùng nội bộ, KHÔNG kiểm tra quyền). */
   async findOne(conversationId: string) {
     const conversation = await this.findById(conversationId);
     if (!conversation) {
@@ -178,7 +159,6 @@ export class ConversationsService {
     return conversation;
   }
 
-  /** Gọi mỗi khi có tin nhắn mới để danh sách chat luôn hiển thị đúng thứ tự. */
   updateLastMessage(conversationId: string, messageId: string) {
     return this.conversationRepository.update(conversationId, {
       lastMessageId: messageId,
@@ -186,25 +166,244 @@ export class ConversationsService {
     });
   }
 
-  /** Xoá cuộc trò chuyện. Chỉ thành viên của nó mới được xoá. */
   async remove(conversationId: string, userId: string) {
-    // Bước 1: kiểm tra quyền (ném 404 nếu không có hoặc không phải thành viên).
-    await this.findOneForUser(conversationId, userId);
+    const conversation = await this.findOneForUser(conversationId, userId);
 
-    // Bước 2: xoá. Tin nhắn, lượt đọc, reaction bị xoá theo nhờ ON DELETE CASCADE.
+    if (conversation.type === ConversationType.CHANNEL) {
+      if (conversation.name === GENERAL_CHANNEL_NAME) {
+        throw new BadRequestException('Không thể xoá #general');
+      }
+      if (conversation.createdById !== userId) {
+        throw new ForbiddenException('Chỉ người tạo channel mới được xoá');
+      }
+    }
+
+    // Tin nhắn, lượt đọc, reaction bị xoá theo nhờ ON DELETE CASCADE.
     await this.conversationRepository.delete(conversationId);
+
+    if (conversation.type === ConversationType.CHANNEL) {
+      this.events.emitRemoved({
+        conversationId,
+        userIds: conversation.participants.map((member) => member.id),
+      });
+    }
 
     return { message: 'Đã xoá cuộc trò chuyện' };
   }
 
-  /**
-   * Các cuộc trò chuyện mà user này tham gia, mới nhất lên đầu.
-   *
-   * Làm 2 bước vì nếu vừa lọc vừa nạp `participants` trong một truy vấn thì
-   * chỉ còn lại chính user đó, mất người kia:
-   *   1. Tìm id các cuộc trò chuyện có user tham gia.
-   *   2. Nạp đầy đủ các cuộc trò chuyện đó (cả 2 người tham gia).
-   */
+  async createChannel(userId: string, dto: CreateChannelDto) {
+    const name = this.parseChannelName(dto.name);
+    await this.assertChannelNameFree(name);
+
+    const memberIds = [...new Set([userId, ...(dto.memberIds ?? [])])];
+    const members = await this.userRepository.find({
+      where: { id: In(memberIds) },
+    });
+    if (members.length !== memberIds.length) {
+      throw new NotFoundException('Không tìm thấy người dùng');
+    }
+
+    const saved = await this.conversationRepository.save(
+      this.conversationRepository.create({
+        type: ConversationType.CHANNEL,
+        name,
+        description: dto.description?.trim() || null,
+        isPrivate: dto.isPrivate ?? false,
+        createdById: userId,
+        participants: members,
+      }),
+    );
+
+    const channel = await this.findOne(saved.id);
+    this.events.emitUpdated(channel);
+
+    return channel;
+  }
+
+  // Danh sách channel công khai để duyệt và tham gia; channel riêng tư không bao giờ lộ ra đây.
+  async findPublicChannels(userId: string) {
+    const channels = await this.conversationRepository.find({
+      where: { type: ConversationType.CHANNEL, isPrivate: false },
+      relations: { participants: true },
+      order: { name: 'ASC' },
+    });
+
+    return channels.map((channel) => ({
+      id: channel.id,
+      name: channel.name,
+      description: channel.description,
+      memberCount: channel.participants.length,
+      isMember: channel.participants.some((member) => member.id === userId),
+    }));
+  }
+
+  async joinChannel(userId: string, conversationId: string) {
+    const channel = await this.loadChannelWithMembers(conversationId);
+    const isMember = channel.participants.some((m) => m.id === userId);
+
+    // Channel riêng tư: người ngoài nhận 404 như thể không tồn tại.
+    if (channel.isPrivate && !isMember) {
+      throw new NotFoundException('Không tìm thấy channel');
+    }
+    if (!isMember) {
+      await this.addMembersToChannel(channel, [userId]);
+    }
+
+    return this.findOne(conversationId);
+  }
+
+  async leaveChannel(userId: string, conversationId: string) {
+    const channel = await this.loadChannelWithMembers(conversationId);
+    if (!channel.participants.some((m) => m.id === userId)) {
+      throw new NotFoundException('Không tìm thấy channel');
+    }
+    if (channel.name === GENERAL_CHANNEL_NAME) {
+      throw new BadRequestException('Không thể rời #general');
+    }
+
+    channel.participants = channel.participants.filter((m) => m.id !== userId);
+    await this.conversationRepository.save(channel);
+
+    this.events.emitRemoved({ conversationId, userIds: [userId] });
+    this.events.emitUpdated(await this.findOne(conversationId));
+
+    return { message: 'Đã rời channel' };
+  }
+
+  async addMembers(userId: string, conversationId: string, dto: AddMembersDto) {
+    const channel = await this.loadChannelWithMembers(conversationId);
+    if (!channel.participants.some((m) => m.id === userId)) {
+      throw new NotFoundException('Không tìm thấy channel');
+    }
+
+    const existingIds = new Set(channel.participants.map((m) => m.id));
+    const newIds = [...new Set(dto.userIds)].filter(
+      (id) => !existingIds.has(id),
+    );
+    await this.addMembersToChannel(channel, newIds);
+
+    return this.findOne(conversationId);
+  }
+
+  async updateChannel(
+    userId: string,
+    conversationId: string,
+    dto: UpdateChannelDto,
+  ) {
+    const channel = await this.loadChannelWithMembers(conversationId);
+    if (!channel.participants.some((m) => m.id === userId)) {
+      throw new NotFoundException('Không tìm thấy channel');
+    }
+
+    if (dto.name !== undefined) {
+      const name = this.parseChannelName(dto.name);
+      if (name !== channel.name) {
+        if (channel.name === GENERAL_CHANNEL_NAME) {
+          throw new BadRequestException('Không thể đổi tên #general');
+        }
+        await this.assertChannelNameFree(name);
+        channel.name = name;
+      }
+    }
+    if (dto.description !== undefined) {
+      channel.description = dto.description.trim() || null;
+    }
+    await this.conversationRepository.save(channel);
+
+    const updated = await this.findOne(conversationId);
+    this.events.emitUpdated(updated);
+
+    return updated;
+  }
+
+  // Người mới đăng ký tự vào #general, giống Slack.
+  async joinDefaultChannel(userId: string) {
+    const general = await this.conversationRepository.findOne({
+      where: { name: GENERAL_CHANNEL_NAME },
+      relations: { participants: true },
+    });
+    if (!general || general.participants.some((m) => m.id === userId)) {
+      return;
+    }
+
+    await this.addMembersToChannel(general, [userId]);
+  }
+
+  private async ensureGeneralChannel() {
+    const existing = await this.conversationRepository.findOne({
+      where: { name: GENERAL_CHANNEL_NAME },
+      select: { id: true },
+    });
+    if (existing) {
+      return;
+    }
+
+    const users = await this.userRepository.find();
+    await this.conversationRepository.save(
+      this.conversationRepository.create({
+        type: ConversationType.CHANNEL,
+        name: GENERAL_CHANNEL_NAME,
+        description: 'Kênh chung cho mọi người',
+        participants: users,
+      }),
+    );
+  }
+
+  private parseChannelName(raw: string) {
+    const name = normalizeChannelName(raw);
+    if (!isValidChannelName(name)) {
+      throw new BadRequestException(
+        'Tên channel chỉ gồm chữ, số, dấu gạch ngang hoặc gạch dưới (tối đa 80 ký tự)',
+      );
+    }
+
+    return name;
+  }
+
+  private async assertChannelNameFree(name: string) {
+    const taken = await this.conversationRepository.findOne({
+      where: { name },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new ConflictException('Tên channel đã được dùng');
+    }
+  }
+
+  // Chỉ nạp participants (không nạp lastMessage) để save() không đụng tới tin nhắn cuối.
+  private async loadChannelWithMembers(conversationId: string) {
+    const channel = isUUID(conversationId)
+      ? await this.conversationRepository.findOne({
+          where: { id: conversationId },
+          relations: { participants: true },
+        })
+      : null;
+    if (!channel || channel.type !== ConversationType.CHANNEL) {
+      throw new NotFoundException('Không tìm thấy channel');
+    }
+
+    return channel;
+  }
+
+  private async addMembersToChannel(channel: Conversation, userIds: string[]) {
+    if (userIds.length === 0) {
+      return;
+    }
+
+    const users = await this.userRepository.find({
+      where: { id: In(userIds) },
+    });
+    if (users.length !== userIds.length) {
+      throw new NotFoundException('Không tìm thấy người dùng');
+    }
+
+    channel.participants = [...channel.participants, ...users];
+    await this.conversationRepository.save(channel);
+
+    this.events.emitUpdated(await this.findOne(channel.id));
+  }
+
+  // Làm 2 bước vì lọc và nạp participants trong cùng một truy vấn sẽ chỉ còn lại chính user đó, mất người kia.
   private async findConversationsOfUser(userId: string) {
     if (!isUUID(userId)) {
       return [];

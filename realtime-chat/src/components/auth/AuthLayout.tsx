@@ -5,16 +5,10 @@ import type { ReactNode } from "react";
 interface AuthLayoutProps {
   title: string;
   subtitle: string;
-  /** Form đăng nhập / đăng ký. */
   children: ReactNode;
-  /** Dòng chuyển qua trang còn lại, nằm dưới thẻ form: câu hỏi + link. */
   footer: { text: string; linkLabel: string; href: string };
 }
 
-/**
- * Khung dùng chung cho trang đăng nhập và đăng ký: thanh mực giống thanh trên
- * cùng của app, bên dưới là một thẻ form đặt giữa nền giấy.
- */
 export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProps) {
   return (
     <div className="flex min-h-dvh flex-col bg-paper text-ink">

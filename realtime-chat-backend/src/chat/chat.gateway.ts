@@ -10,8 +10,12 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 
+import { ConversationEvents } from '../conversations/conversation-events';
 import { ConversationsService } from '../conversations/conversations.service';
-import { Conversation } from '../conversations/entities/conversation.entity';
+import {
+  Conversation,
+  ConversationType,
+} from '../conversations/entities/conversation.entity';
 import { MessagesService } from '../messages/messages.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { UpdateStatusDto } from '../users/dto/update-status.dto';
@@ -32,29 +36,12 @@ import type {
 import { PresenceService } from './presence.service';
 import { WsAuthService } from './ws-auth.service';
 
-/**
- * Gateway = "controller" của WebSocket.
- *
- * Hai khái niệm quan trọng của Socket.IO được dùng ở đây:
- * - socket: một kết nối của một tab trình duyệt.
- * - room: một cái tên để gom nhiều socket lại, gửi một lần là cả nhóm cùng nhận.
- *
- * Trong file này có 2 loại room:
- * - room theo cuộc trò chuyện (tên = conversationId): những ai đang MỞ đoạn chat đó.
- * - room theo user (tên = "user:<userId>"): tất cả tab của một người, kể cả khi họ
- *   đang xem đoạn chat khác -> dùng để báo có tin nhắn mới ngoài sidebar.
- *
- * XÁC THỰC: token được kiểm tra MỘT lần ở middleware lúc handshake, sau đó
- * userId nằm trong `client.data.userId`. Mọi handler đều lấy danh tính từ đó,
- * KHÔNG BAO GIỜ từ payload - client gửi gì lên cũng chỉ là dữ liệu.
- */
 @WebSocketGateway({
-  cors: { origin: '*' }, // khi deploy nên ghi rõ domain của frontend
+  cors: { origin: '*' },
 })
 export class ChatGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {
-  /** Server của Socket.IO, dùng để gửi sự kiện cho client. */
   @WebSocketServer()
   server!: ChatServer;
 
@@ -67,32 +54,40 @@ export class ChatGateway
     private readonly presenceService: PresenceService,
     private readonly wsAuthService: WsAuthService,
     private readonly moderationService: ModerationService,
+    private readonly conversationEvents: ConversationEvents,
   ) {}
 
-  // --------------------------------------------------------------------------
-  // Kết nối / ngắt kết nối
-  // --------------------------------------------------------------------------
-
-  /**
-   * Cửa duy nhất để vào hệ thống realtime.
-   *
-   * Đặt ở middleware chứ không ở handleConnection vì middleware chạy TRƯỚC khi
-   * kết nối được thiết lập: token sai thì client không bao giờ "connect" được,
-   * và không có khe thời gian nào để gửi sự kiện khi chưa xác thực xong.
-   */
+  // Middleware chạy trước khi kết nối được thiết lập, nên token sai thì client không connect được.
   afterInit(server: ChatServer) {
+    this.conversationEvents.onUpdated((conversation) => {
+      this.emitToParticipants(
+        conversation,
+        'conversationUpdated',
+        conversation,
+      );
+    });
+
+    this.conversationEvents.onRemoved(({ conversationId, userIds }) => {
+      const rooms = userIds.map((userId) => this.getUserRoom(userId));
+      if (rooms.length === 0) {
+        return;
+      }
+
+      this.server.to(rooms).emit('conversationRemoved', { conversationId });
+      // Rời luôn room của đoạn chat để socket không còn nhận tin của channel này.
+      this.server.in(rooms).socketsLeave(conversationId);
+    });
+
     server.use((socket, next) => {
       this.wsAuthService
         .authenticate(socket)
         .then((userId) => {
           if (!userId) {
-            // Client nhận lỗi này ở sự kiện 'connect_error' và KHÔNG tự thử lại.
             next(new Error('Token không hợp lệ hoặc đã hết hạn'));
 
             return;
           }
 
-          // Từ đây trở đi mọi handler đều đọc danh tính ở chỗ này.
           socket.data.userId = userId;
           next();
         })
@@ -108,7 +103,6 @@ export class ChatGateway
   async handleConnection(client: ChatSocket) {
     const userId = this.getUserId(client);
     if (!userId) {
-      // Middleware đã chặn hết rồi; nhánh này chỉ để chắc chắn.
       client.disconnect(true);
 
       return;
@@ -116,16 +110,11 @@ export class ChatGateway
 
     this.logger.log(`Socket kết nối: ${client.id} (user ${userId})`);
 
-    // Vào room riêng của user để nhận tin nhắn mới kể cả khi đang xem đoạn chat khác.
     await client.join(this.getUserRoom(userId));
     this.presenceService.addSocket(userId, client.id);
 
-    // Báo cho tất cả mọi người biết user này vừa online...
     this.server.emit('presence:update', { userId, online: true });
 
-    // ...và gửi riêng cho người vừa vào danh sách những ai đang online.
-    // Socket nối lại sau khi rớt mạng cũng đi qua đây, nên client luôn có danh
-    // sách mới mà không cần hỏi lại.
     client.emit('presence:list', {
       onlineUserIds: this.presenceService.getOnlineUserIds(),
     });
@@ -139,22 +128,12 @@ export class ChatGateway
       return; // socket bị từ chối lúc handshake, chưa gắn với user nào
     }
 
-    // Báo cho mọi người: user vừa đóng một tab.
-    // online = false khi người đó đã đóng hết tab.
     this.server.emit('presence:update', {
       userId: result.userId,
       online: result.isOnline,
     });
   }
 
-  // --------------------------------------------------------------------------
-  // Trạng thái cá nhân
-  // --------------------------------------------------------------------------
-
-  /**
-   * Đổi trạng thái cá nhân (emoji + dòng chữ) rồi báo cho mọi người đang online,
-   * giống cách báo online/offline ở trên. userId luôn lấy từ token của socket.
-   */
   @SubscribeMessage('updateStatus')
   async handleUpdateStatus(
     @ConnectedSocket() client: ChatSocket,
@@ -180,11 +159,6 @@ export class ChatGateway
     }
   }
 
-  // --------------------------------------------------------------------------
-  // Tin nhắn
-  // --------------------------------------------------------------------------
-
-  /** Vào room của một cuộc trò chuyện khi người dùng mở đoạn chat. */
   @SubscribeMessage('joinConversation')
   async handleJoinConversation(
     @ConnectedSocket() client: ChatSocket,
@@ -200,8 +174,6 @@ export class ChatGateway
       return { status: 'error', message: 'Thiếu conversationId' };
     }
 
-    // Không kiểm tra thì ai cũng vào được phòng của người khác và đọc lén
-    // toàn bộ tin nhắn realtime của họ.
     const conversation = await this.conversationsService.findByIdForUser(
       conversationId,
       userId,
@@ -220,7 +192,6 @@ export class ChatGateway
     return { status: 'joined', conversationId };
   }
 
-  /** Gửi tin nhắn mới. */
   @SubscribeMessage('sendMessage')
   async handleSendMessage(
     @ConnectedSocket() client: ChatSocket,
@@ -232,7 +203,6 @@ export class ChatGateway
     }
 
     try {
-      // 1. Chỉ thành viên của cuộc trò chuyện mới được gửi vào đó.
       const conversation = await this.conversationsService.findByIdForUser(
         payload.conversationId,
         senderId,
@@ -244,11 +214,13 @@ export class ChatGateway
         };
       }
 
-      // 2. Đã chặn nhau (bên nào chặn cũng vậy) thì không gửi được. Cuộc trò chuyện là 1-1
-      // nên "người kia" là thành viên còn lại; không dùng id từ payload.
-      const otherParticipants = conversation.participants.filter(
-        (participant) => participant.id !== senderId,
-      );
+      // Chỉ chặn theo thành viên còn lại của cuộc trò chuyện, không dùng id từ payload.
+      const otherParticipants =
+        conversation.type === ConversationType.DIRECT
+          ? conversation.participants.filter(
+              (participant) => participant.id !== senderId,
+            )
+          : [];
       for (const other of otherParticipants) {
         if (await this.moderationService.isBlockedBetween(senderId, other.id)) {
           return {
@@ -258,16 +230,13 @@ export class ChatGateway
         }
       }
 
-      // 3. Lưu tin nhắn vào database; người gửi lấy từ token, không từ payload.
       const message = await this.messagesService.create(senderId, payload);
 
-      // 4. Cập nhật "tin nhắn cuối" để danh sách chat sắp xếp lại đúng thứ tự.
       await this.conversationsService.updateLastMessage(
         payload.conversationId,
         message.id,
       );
 
-      // 5. Gửi cho cả hai người, kể cả người đang xem đoạn chat khác.
       this.emitToParticipants(conversation, 'newMessage', message);
 
       return { status: 'sent', message };
@@ -276,7 +245,6 @@ export class ChatGateway
     }
   }
 
-  /** Sửa nội dung tin nhắn. */
   @SubscribeMessage('updateMessage')
   async handleUpdateMessage(
     @ConnectedSocket() client: ChatSocket,
@@ -288,15 +256,13 @@ export class ChatGateway
     }
 
     try {
-      // MessagesService.update tự từ chối nếu tin nhắn không phải của senderId.
       const message = await this.messagesService.update(
         payload.messageId,
         senderId,
         payload.content,
       );
 
-      // Phòng để gửi lấy từ chính tin nhắn, không lấy từ payload: nếu không,
-      // client có thể phát sự kiện vào phòng bất kỳ.
+      // Phòng lấy từ chính tin nhắn, không lấy từ payload.
       this.server.to(message.conversationId).emit('messageUpdated', message);
 
       return { status: 'updated', message };
@@ -305,7 +271,6 @@ export class ChatGateway
     }
   }
 
-  /** Xoá tin nhắn. */
   @SubscribeMessage('deleteMessage')
   async handleDeleteMessage(
     @ConnectedSocket() client: ChatSocket,
@@ -317,7 +282,6 @@ export class ChatGateway
     }
 
     try {
-      // remove() trả về conversationId của tin nhắn vừa xoá (nguồn đáng tin).
       const { conversationId } = await this.messagesService.remove(
         payload.messageId,
         senderId,
@@ -333,7 +297,6 @@ export class ChatGateway
     }
   }
 
-  /** Thả emoji vào tin nhắn, hoặc gỡ nếu đã thả rồi. */
   @SubscribeMessage('toggleReaction')
   async handleToggleReaction(
     @ConnectedSocket() client: ChatSocket,
@@ -345,11 +308,8 @@ export class ChatGateway
     }
 
     try {
-      // findOne tự ném 404 nếu id không phải UUID hoặc tin nhắn không tồn tại.
       const message = await this.messagesService.findOne(payload?.messageId);
 
-      // Chỉ thành viên của cuộc trò chuyện mới được thả emoji. Cuộc trò chuyện lấy từ chính
-      // tin nhắn (nguồn đáng tin), không lấy từ payload.
       const conversation = await this.conversationsService.findByIdForUser(
         message.conversationId,
         userId,
@@ -379,7 +339,6 @@ export class ChatGateway
     }
   }
 
-  /** Ghim hoặc bỏ ghim một tin nhắn. */
   @SubscribeMessage('pinMessage')
   async handlePinMessage(
     @ConnectedSocket() client: ChatSocket,
@@ -391,10 +350,8 @@ export class ChatGateway
     }
 
     try {
-      // findOne tự ném 404 nếu id không phải UUID hoặc tin nhắn không tồn tại.
       const target = await this.messagesService.findOne(payload?.messageId);
 
-      // Cuộc trò chuyện lấy từ chính tin nhắn (nguồn đáng tin), không lấy từ payload.
       const conversation = await this.conversationsService.findByIdForUser(
         target.conversationId,
         userId,
@@ -406,14 +363,13 @@ export class ChatGateway
         };
       }
 
-      // Payload WebSocket không qua ValidationPipe: chỉ `true` mới là ghim, còn lại là bỏ ghim.
+      // Payload WebSocket không qua ValidationPipe nên chỉ coi `true` là ghim.
       const message = await this.messagesService.setPinned(
         target.id,
         userId,
         payload.pinned === true,
       );
 
-      // Dùng lại sự kiện sửa tin: client chỉ việc thay tin cũ bằng bản mới có `pinnedAt`.
       this.server.to(message.conversationId).emit('messageUpdated', message);
 
       return { status: 'ok', message };
@@ -422,7 +378,6 @@ export class ChatGateway
     }
   }
 
-  /** Báo đang gõ / ngừng gõ. */
   @SubscribeMessage('typing')
   handleTyping(
     @ConnectedSocket() client: ChatSocket,
@@ -433,14 +388,11 @@ export class ChatGateway
       return this.unauthorized();
     }
 
-    // Sự kiện này bắn theo từng phím gõ nên không truy vấn database: chỉ cần
-    // socket đang ở trong phòng là đủ, mà muốn vào phòng thì đã phải qua
-    // kiểm tra thành viên ở joinConversation rồi.
+    // Bắn theo từng phím gõ nên không truy vấn DB; vào được phòng là đã qua kiểm tra thành viên.
     if (!payload?.conversationId || !client.rooms.has(payload.conversationId)) {
       return { status: 'error', message: 'Chưa vào cuộc trò chuyện này' };
     }
 
-    // client.to(...) gửi cho những người KHÁC trong phòng, không gửi lại cho chính mình.
     client.to(payload.conversationId).emit('userTyping', {
       conversationId: payload.conversationId,
       userId,
@@ -450,7 +402,6 @@ export class ChatGateway
     return { status: 'ok' };
   }
 
-  /** Đánh dấu đã đọc toàn bộ tin nhắn trong một cuộc trò chuyện. */
   @SubscribeMessage('markAsRead')
   async handleMarkAsRead(
     @ConnectedSocket() client: ChatSocket,
@@ -483,7 +434,6 @@ export class ChatGateway
         userId,
       );
 
-      // Không có tin nào mới được đọc thì khỏi phát sự kiện cho người khác.
       if (messageIds.length > 0) {
         this.server.to(conversationId).emit('messagesRead', {
           conversationId,
@@ -498,7 +448,6 @@ export class ChatGateway
     }
   }
 
-  /** Đánh dấu chưa đọc từ một tin của người khác trở đi. */
   @SubscribeMessage('markAsUnread')
   async handleMarkAsUnread(
     @ConnectedSocket() client: ChatSocket,
@@ -526,8 +475,7 @@ export class ChatGateway
       const { conversationId, messageIds } =
         await this.messagesService.markAsUnreadFrom(target.id, userId);
 
-      // Báo cho mọi tab của cả hai người (room riêng của từng user), không chỉ những ai đang
-      // mở đoạn chat: tab khác của mình cần tăng số chưa đọc, người gửi cần đổi "Seen" về "Sent".
+      // Gửi vào room riêng của cả hai người để mọi tab cập nhật số chưa đọc và trạng thái Seen.
       if (messageIds.length > 0) {
         this.emitToParticipants(conversation, 'messagesUnread', {
           conversationId,
@@ -542,31 +490,20 @@ export class ChatGateway
     }
   }
 
-  // --------------------------------------------------------------------------
-  // Các hàm dùng chung
-  // --------------------------------------------------------------------------
-
-  /** Danh tính của socket, do handleConnection đặt sau khi xác thực JWT. */
   private getUserId(client: ChatSocket): string | null {
     const userId = client.data?.userId;
 
     return typeof userId === 'string' && userId.length > 0 ? userId : null;
   }
 
-  /** Trả lời chung cho socket chưa xác thực (về lý thuyết không xảy ra). */
   private unauthorized() {
     return { status: 'error', message: 'Chưa xác thực' };
   }
 
-  /** Tên room riêng của một user (gom mọi tab của người đó). */
   private getUserRoom(userId: string) {
     return `user:${userId}`;
   }
 
-  /**
-   * Gửi sự kiện tới TẤT CẢ thành viên của cuộc trò chuyện, kể cả người đang
-   * không mở đoạn chat đó (nhờ room riêng của từng user).
-   */
   private emitToParticipants(
     conversation: Conversation,
     event: string,
@@ -576,7 +513,7 @@ export class ChatGateway
       this.getUserRoom(participant.id),
     );
 
-    // Không được truyền mảng rỗng cho .to(), vì khi đó Socket.IO gửi cho TẤT CẢ.
+    // Không truyền mảng rỗng cho .to(): Socket.IO sẽ gửi cho TẤT CẢ.
     if (rooms.length === 0) {
       return;
     }
@@ -584,7 +521,6 @@ export class ChatGateway
     this.server.to(rooms).emit(event, payload);
   }
 
-  /** Gom một chỗ: ghi log lỗi ở server và trả về thông báo gọn cho client. */
   private toErrorResponse(error: unknown, context: string) {
     const message = error instanceof Error ? error.message : 'Đã có lỗi xảy ra';
     this.logger.error(`${context}: ${message}`);

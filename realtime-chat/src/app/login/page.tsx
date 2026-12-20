@@ -22,7 +22,6 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Đăng nhập rồi thì vào thẳng màn hình chat.
   useRedirectIfAuthenticated();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {

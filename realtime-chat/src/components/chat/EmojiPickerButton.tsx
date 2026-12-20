@@ -10,7 +10,6 @@ interface EmojiPickerProps {
   onEmojiSelect: (emoji: string) => void;
 }
 
-/** Nút mặt cười mở bảng chọn emoji phía trên ô nhập. Esc hoặc bấm ra ngoài để đóng. */
 export function EmojiPickerButton({ onEmojiSelect }: EmojiPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);

@@ -11,64 +11,31 @@ import type {
   Message,
   MessageReaction,
   MessageSnippet,
+  User,
 } from "@/types/chat";
-
-/**
- * Kho dữ liệu chung của màn hình chat (Zustand).
- *
- * Store chỉ giữ state và các hàm sửa state. Việc gọi API nằm ở `services/`,
- * việc lắng nghe socket nằm ở `hooks/useChatSocket.ts`.
- */
 
 interface ChatState {
   conversations: Conversation[];
   activeConversationId: string;
   messages: Message[];
-  /** Danh sách người có thể bắt đầu chat (đã bỏ chính mình). */
   users: ApiUser[];
   loading: boolean;
-  /** userId -> đang online hay không. Nhớ riêng để gắn lại mỗi khi nạp dữ liệu mới. */
   onlineUsers: Record<string, boolean>;
-  /** Từ khoá ở ô tìm kiếm trên thanh trên cùng, dùng để lọc danh sách chat. */
   searchKeyword: string;
-  /** Đang tải lịch sử tin nhắn của cuộc trò chuyện vừa mở. */
   messagesLoading: boolean;
-  /** Tải lịch sử tin nhắn thất bại, giao diện hiện nút "Try again". */
   messagesError: boolean;
-  /** Tăng lên mỗi lần bấm "Try again" để hook tải lại tin nhắn. */
   messagesReloadKey: number;
-  /** Phía trước tin cũ nhất đang hiện còn tin cũ hơn trên server hay không. */
   hasMoreMessages: boolean;
-  /** Đang tải thêm tin cũ (khi cuộn lên đầu). */
   loadingOlder: boolean;
-  /** Tải thêm tin cũ thất bại, giao diện hiện nút thử lại. */
   olderError: boolean;
-  /**
-   * Người kia đang gõ. Nhớ kèm conversationId để khi đổi sang đoạn chat khác,
-   * dòng "đang gõ" của đoạn cũ tự mất (xem selector `selectTypingUser`).
-   */
+  // Kèm conversationId để khi đổi đoạn chat, dòng "đang gõ" của đoạn cũ tự mất.
   typing: { conversationId: string; userName: string } | null;
-  /** Tin nhắn đang được sửa tại chỗ. Mỗi lúc chỉ sửa một tin, giống Slack. */
   editingMessageId: string | null;
-  /**
-   * Bản nháp đang gõ dở của từng đoạn chat: conversationId -> chữ.
-   * Chuyển sang chat khác rồi quay lại vẫn còn. Chỉ nằm trong RAM: tải lại trang là mất.
-   */
   drafts: Record<string, string>;
-  /** Tin đã ghim của đoạn chat đang mở, ghim mới nhất lên đầu. Đổi đoạn chat thì xoá để tải lại. */
   pinnedMessages: MessageSnippet[];
-  /**
-   * Tin cần cuộn tới (bấm từ kết quả tìm kiếm, tin đã ghim, tin đã lưu). `useJumpToMessage` đọc
-   * cái này, mở đoạn chat, tải tin cũ nếu cần rồi xoá đi.
-   */
   jumpTarget: { conversationId: string; messageId: string } | null;
-  /** Tin đang được làm nổi bật vài giây sau khi cuộn tới. */
   highlightedMessageId: string | null;
-  /**
-   * Đoạn chat vừa bị người dùng "Mark unread" khi đang mở. Trong lúc này đừng tự đánh dấu đã đọc
-   * lại (lúc quay lại tab/cửa sổ), nếu không thao tác vừa làm bị huỷ ngay. Hết tác dụng khi đổi
-   * đoạn chat hoặc có tin mới đến.
-   */
+  // Đoạn vừa "Mark unread" khi đang mở: không tự đánh dấu đã đọc lại lúc quay lại tab.
   unreadHoldId: string | null;
 }
 
@@ -77,6 +44,8 @@ interface ChatActions {
 
   setConversations: (conversations: Conversation[]) => void;
   addConversation: (conversation: Conversation) => void;
+  upsertConversation: (conversation: Conversation) => void;
+  removeConversation: (conversationId: string) => void;
   setActiveConversationId: (conversationId: string) => void;
 
   setSearchKeyword: (keyword: string) => void;
@@ -84,7 +53,6 @@ interface ChatActions {
   retryMessages: () => void;
 
   setMessages: (messages: Message[], hasMore: boolean) => void;
-  /** Ghép một trang tin cũ vào ĐẦU danh sách. Bỏ qua nếu người dùng đã đổi sang đoạn chat khác. */
   prependMessages: (
     conversationId: string,
     messages: Message[],
@@ -92,18 +60,14 @@ interface ChatActions {
   ) => void;
   setOlderStatus: (status: { loading: boolean; error: boolean }) => void;
   setTyping: (typing: ChatState["typing"]) => void;
-  /** Mở ô sửa cho một tin; truyền `null` để đóng. */
   setEditingMessageId: (messageId: string | null) => void;
-  /** Ghi bản nháp cho một đoạn chat; chuỗi rỗng thì xoá bản nháp. */
   setDraft: (conversationId: string, text: string) => void;
   addMessage: (message: Message) => void;
-  /** Server báo một tin vừa đổi (sửa nội dung, ghim / bỏ ghim): cập nhật tin và danh sách ghim. */
   applyMessageUpdate: (message: ApiMessage) => void;
   setPinnedMessages: (messages: MessageSnippet[]) => void;
   setJumpTarget: (target: ChatState["jumpTarget"]) => void;
   setHighlightedMessageId: (messageId: string | null) => void;
   removeMessage: (messageId: string) => void;
-  /** Thay toàn bộ reaction của một tin nhắn bằng danh sách server vừa gửi. */
   setMessageReactions: (
     messageId: string,
     reactions: MessageReaction[],
@@ -112,24 +76,18 @@ interface ChatActions {
   setUsers: (users: ApiUser[]) => void;
   setLoading: (loading: boolean) => void;
   setUserOnlineStatus: (userId: string, online: boolean) => void;
-  /** Một người đổi trạng thái cá nhân: cập nhật ở danh sách chat và danh bạ. */
   setUserStatus: (
     userId: string,
     statusEmoji: string,
     statusText: string,
   ) => void;
 
-  /** Cập nhật dòng xem trước + đẩy cuộc trò chuyện lên đầu danh sách. */
   applyIncomingMessage: (
     message: ApiMessage,
     currentUserId: string,
     isLookingAtApp?: boolean,
   ) => void;
   markMessagesRead: (messageIds: string[], readerId: string) => void;
-  /**
-   * `userId` vừa đánh dấu chưa đọc các tin này: bỏ họ khỏi `readBy` (dấu Seen của người gửi quay lại
-   * Sent). Nếu là mình thì cộng thêm vào số tin chưa đọc của đoạn chat và giữ nó chưa đọc.
-   */
   markMessagesUnread: (
     conversationId: string,
     messageIds: string[],
@@ -139,7 +97,6 @@ interface ChatActions {
   setUnreadHoldId: (conversationId: string | null) => void;
   markConversationRead: (conversationId: string) => void;
 
-  /** Xoá sạch state, gọi khi đăng xuất để người sau không thấy chat của người trước. */
   reset: () => void;
 }
 
@@ -166,23 +123,52 @@ const initialState: ChatState = {
   unreadHoldId: null,
 };
 
-/** Ghim mới nhất lên đầu. */
 const sortPinned = (pinned: MessageSnippet[]) =>
   [...pinned].sort((a, b) => (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? ""));
 
-/** Gắn lại trạng thái online đã nhớ vào người kia của một cuộc trò chuyện. */
+const ACTIVE_CHAT_RESET = {
+  messages: [] as Message[],
+  messagesLoading: true,
+  messagesError: false,
+  hasMoreMessages: false,
+  loadingOlder: false,
+  olderError: false,
+  editingMessageId: null,
+  pinnedMessages: [] as MessageSnippet[],
+  highlightedMessageId: null,
+  unreadHoldId: null,
+};
+
+const patchConversationUser = (
+  conversation: Conversation,
+  userId: string,
+  patch: Partial<User>,
+): Conversation => ({
+  ...conversation,
+  user:
+    conversation.user?.id === userId
+      ? { ...conversation.user, ...patch }
+      : conversation.user,
+  members: conversation.members.map((member) =>
+    member.id === userId ? { ...member, ...patch } : member,
+  ),
+});
+
 const withOnline = (
   conversation: Conversation,
   onlineUsers: ChatState["onlineUsers"],
 ): Conversation => ({
   ...conversation,
-  user: {
+  user: conversation.user && {
     ...conversation.user,
     online: onlineUsers[conversation.user.id] ?? false,
   },
+  members: conversation.members.map((member) => ({
+    ...member,
+    online: onlineUsers[member.id] ?? false,
+  })),
 });
 
-/** Xoá số tin chưa đọc của một cuộc trò chuyện. */
 const clearUnread = (conversations: Conversation[], conversationId: string) =>
   conversations.map((conversation) =>
     conversation.id === conversationId
@@ -190,19 +176,13 @@ const clearUnread = (conversations: Conversation[], conversationId: string) =>
       : conversation,
   );
 
-/**
- * Sửa thông tin của một người ở cả hai nơi họ xuất hiện:
- * danh sách chat (`conversations`) và danh bạ (`users`).
- */
 const patchUser = (
   state: ChatState,
   userId: string,
   patch: { online?: boolean; statusEmoji?: string; statusText?: string },
 ) => ({
   conversations: state.conversations.map((conversation) =>
-    conversation.user.id === userId
-      ? { ...conversation, user: { ...conversation.user, ...patch } }
-      : conversation,
+    patchConversationUser(conversation, userId, patch),
   ),
   users: state.users.map((user) =>
     user.id === userId ? { ...user, ...patch } : user,
@@ -241,26 +221,53 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       };
     }),
 
+  upsertConversation: (conversation) =>
+    set((state) => {
+      const incoming = withOnline(conversation, state.onlineUsers);
+      const existing = state.conversations.find(
+        (item) => item.id === conversation.id,
+      );
+      if (!existing) {
+        return { conversations: [incoming, ...state.conversations] };
+      }
+
+      // Server không gửi unreadCount trong sự kiện cập nhật nên giữ số của mình.
+      return {
+        conversations: state.conversations.map((item) =>
+          item.id === conversation.id
+            ? { ...incoming, unreadCount: existing.unreadCount }
+            : item,
+        ),
+      };
+    }),
+
+  removeConversation: (conversationId) =>
+    set((state) => {
+      const conversations = state.conversations.filter(
+        (item) => item.id !== conversationId,
+      );
+      if (conversationId !== state.activeConversationId) {
+        return { conversations };
+      }
+
+      const next = conversations[0];
+
+      return {
+        conversations,
+        ...ACTIVE_CHAT_RESET,
+        activeConversationId: next?.id ?? "",
+        messagesLoading: Boolean(next),
+      };
+    }),
+
   setActiveConversationId: (conversationId) =>
     set((state) => ({
       activeConversationId: conversationId,
       // Đổi sang đoạn chat khác thì bỏ tin nhắn cũ ngay, tránh hiện nhầm lịch sử của người trước.
       ...(conversationId !== state.activeConversationId
-        ? {
-            messages: [],
-            messagesLoading: true,
-            messagesError: false,
-            hasMoreMessages: false,
-            loadingOlder: false,
-            olderError: false,
-            editingMessageId: null,
-            pinnedMessages: [],
-            highlightedMessageId: null,
-            unreadHoldId: null,
-          }
+        ? ACTIVE_CHAT_RESET
         : {}),
-      // Mở cuộc trò chuyện nào thì xoá luôn số tin chưa đọc của nó. Trừ khi bấm lại đúng đoạn chat
-      // đang mở mà mình vừa "Mark unread": không thì số chưa đọc biến mất dù server vẫn tính là chưa đọc.
+      // Bấm lại đoạn đang "Mark unread" thì giữ số chưa đọc, không thì nó mất dù server vẫn tính chưa đọc.
       conversations:
         conversationId === state.activeConversationId &&
         state.unreadHoldId === conversationId
@@ -288,12 +295,10 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       // Request cũ về muộn sau khi người dùng đã sang đoạn chat khác: bỏ đi.
       if (conversationId !== state.activeConversationId) return state;
 
-      // Phòng khi một tin vừa đến qua socket đã nằm sẵn trong danh sách.
       const existing = new Set(state.messages.map((message) => message.id));
       const older = messages.filter((message) => !existing.has(message.id));
 
-      // Tắt luôn trạng thái "đang tải" trong CÙNG một lần set: nếu tách ra, chiều cao danh sách
-      // đổi thêm một lần nữa và vị trí cuộn vừa giữ xong sẽ bị lệch.
+      // Tắt "đang tải" trong CÙNG một lần set, nếu tách ra thì chiều cao đổi thêm lần nữa và vị trí cuộn bị lệch.
       return {
         messages: [...older, ...state.messages],
         hasMoreMessages: hasMore,
@@ -311,12 +316,10 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
   setDraft: (conversationId, text) =>
     set((state) => {
-      // Sao chép ra object mới (zustand chỉ vẽ lại khi tham chiếu đổi), rồi sửa bản sao.
       const drafts = { ...state.drafts };
       if (text) {
         drafts[conversationId] = text;
       } else {
-        // Xoá hẳn khoá khi rỗng để sidebar biết đoạn chat này không còn bản nháp.
         delete drafts[conversationId];
       }
       return { drafts };
@@ -324,7 +327,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
   addMessage: (message) =>
     set((state) => {
-      // Người gửi cũng nhận lại sự kiện newMessage nên phải chống trùng.
+      // Người gửi cũng nhận lại newMessage nên phải chống trùng.
       const exists = state.messages.some((item) => item.id === message.id);
       if (exists) return state;
 
@@ -333,7 +336,6 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
   applyMessageUpdate: (updated) =>
     set((state) => {
-      // Store chỉ giữ tin và danh sách ghim của đoạn chat đang mở.
       if (updated.conversationId !== state.activeConversationId) return state;
 
       const messages = state.messages.map((message) =>
@@ -352,7 +354,6 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       if (!updated.pinnedAt) return { messages, pinnedMessages: others };
 
       const snippet = toMessageSnippet(updated);
-      // Tin gửi kèm thiếu thông tin người gửi thì giữ tên đã có.
       if (!updated.sender && existing) snippet.senderName = existing.senderName;
 
       return { messages, pinnedMessages: sortPinned([snippet, ...others]) };
@@ -372,7 +373,6 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       pinnedMessages: state.pinnedMessages.filter(
         (message) => message.id !== messageId,
       ),
-      // Tin đang sửa dở bị xoá (ví dụ xoá ở tab khác) thì đóng luôn ô sửa.
       editingMessageId:
         state.editingMessageId === messageId ? null : state.editingMessageId,
     })),
@@ -410,8 +410,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       );
       if (!target) return state;
 
-      // Cộng tin chưa đọc khi tin của người khác VÀ mình chưa nhìn thấy nó: hoặc đang mở đoạn chat
-      // khác, hoặc đang mở đúng đoạn chat đó nhưng tab bị ẩn / cửa sổ không được focus.
+      // Chưa đọc nếu tin của người khác và mình chưa nhìn thấy: đoạn chat khác, hoặc tab ẩn / mất focus.
       const isUnread =
         message.senderId !== currentUserId &&
         (message.conversationId !== state.activeConversationId ||
@@ -424,7 +423,6 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
         unreadCount: target.unreadCount + (isUnread ? 1 : 0),
       };
 
-      // Đưa lên đầu danh sách giống các app chat khác.
       return {
         conversations: [
           updated,
@@ -482,11 +480,9 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
   reset: () => set(initialState),
 }));
 
-/** Bản nháp của đoạn chat đang mở ("" nếu chưa gõ gì). */
 export const selectActiveDraft = (state: ChatState): string =>
   state.drafts[state.activeConversationId] ?? "";
 
-/** Tên người đang gõ trong đoạn chat đang mở, hoặc undefined nếu không ai gõ. */
 export const selectTypingUser = (state: ChatState): string | undefined =>
   state.typing?.conversationId === state.activeConversationId
     ? state.typing.userName

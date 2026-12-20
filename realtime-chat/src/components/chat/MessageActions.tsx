@@ -41,16 +41,10 @@ import { selectIsSaved, useSavedStore } from "@/stores/saved.store";
 import { useUiStore } from "@/stores/ui.store";
 import type { Message } from "@/types/chat";
 
-/**
- * Thanh công cụ nổi ở góc trên bên phải một tin nhắn (rê chuột hoặc Tab vào để thấy):
- * thả emoji nhanh + mở bảng chọn, copy nội dung, menu "More" (ghim, lưu, đánh dấu chưa đọc, báo cáo),
- * và với tin của mình thì thêm sửa / xoá. Xoá phải bấm xác nhận ngay tại chỗ vì không hoàn tác được.
- */
 export function MessageActions({ message }: { message: Message }) {
   const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Sau 1,5 giây thì icon "đã copy" trở lại như cũ. Dọn hẹn giờ nếu tin bị gỡ khỏi màn hình trước đó.
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1500);
@@ -61,15 +55,13 @@ export function MessageActions({ message }: { message: Message }) {
     if (!message.content) return;
 
     try {
-      // Copy chữ gốc (còn nguyên *đậm*, `code`...), giống Slack.
       await navigator.clipboard.writeText(message.content);
       setCopied(true);
     } catch (error) {
-      // Trình duyệt chặn clipboard (trang không phải https/localhost, hoặc người dùng từ chối quyền).
       console.error("Không copy được tin nhắn:", error);
     }
   };
-  const { me, other } = useChatParticipants();
+  const { me, findMember } = useChatParticipants();
   const setEditingMessageId = useChatStore(
     (state) => state.setEditingMessageId,
   );
@@ -78,14 +70,11 @@ export function MessageActions({ message }: { message: Message }) {
   const showNotice = useUiStore((state) => state.showNotice);
   const openReport = useUiStore((state) => state.openReport);
 
-  // Tin của chính mình mới có nút sửa / xoá; thả emoji thì tin của ai cũng được.
   const isMine = message.senderId === me?.id;
-  // Tin nhắn ảnh thì không sửa được nội dung chữ.
   const canEdit = isMine && !message.imageUrl && Boolean(message.content);
   const isPinned = Boolean(message.pinnedAt);
-  const senderName = (isMine ? me : other)?.name ?? "Someone";
+  const senderName = findMember(message.senderId).name;
 
-  /** Chạy một thao tác và báo lỗi (nếu có) bằng thông báo nhẹ ở đầu khung chat. */
   const run = async (action: () => Promise<unknown>, fallback: string) => {
     try {
       await action();
@@ -99,12 +88,10 @@ export function MessageActions({ message }: { message: Message }) {
       className={cn(
         "pointer-events-none absolute -top-4 right-5 flex items-center gap-0.5 rounded-card border border-rule bg-cotton p-0.5 opacity-0 shadow-card transition-opacity duration-[var(--dur-micro)]",
         "group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
-        // Màn hình cảm ứng không có rê chuột: tin của mình luôn hiện thanh công cụ (như trước đây);
-        // tin của người khác chỉ hiện sau khi chạm vào, kẻo mọi tin đều có một thanh nổi chồng lên nhau.
+        // Màn hình cảm ứng không rê chuột được: tin của mình luôn hiện thanh công cụ, tin người khác hiện sau khi chạm.
         isMine &&
           "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
-        // Bảng chọn emoji đang mở thì giữ thanh công cụ hiện: lúc đó focus nằm trong bảng
-        // (vẽ ra ngoài tin nhắn) nên tin nhắn không còn :focus-within.
+        // Bảng emoji đang mở thì giữ thanh công cụ hiện, vì focus nằm ngoài tin nhắn.
         "has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
         confirming && "pointer-events-auto opacity-100",
       )}
@@ -169,12 +156,11 @@ export function MessageActions({ message }: { message: Message }) {
             </Button>
           )}
 
-          {/* Báo cho trình đọc màn hình biết đã copy xong (nhãn của nút thì giữ nguyên). */}
           <span role="status" className="sr-only">
             {copied ? "Message copied" : ""}
           </span>
 
-          {/* modal={false}: mở hộp thoại báo cáo từ một mục menu mà để modal thì trang bị khoá chuột. */}
+          {/* modal={false}: nếu không, mở hộp thoại báo cáo từ mục menu sẽ khoá chuột cả trang. */}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -218,7 +204,6 @@ export function MessageActions({ message }: { message: Message }) {
                 {isSaved ? "Remove from saved" : "Save for later"}
               </DropdownMenuItem>
 
-              {/* Chỉ tin của người kia: tin của mình thì "chưa đọc" không có nghĩa. */}
               {!isMine && (
                 <>
                   <DropdownMenuItem

@@ -34,13 +34,6 @@ const ALICE = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', email: 'a@test' };
 const BOB_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const CONVERSATION_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
-/**
- * Kiểm tra các route REST đã được khoá đúng:
- * - không có token -> 401
- * - có token -> "mình là ai" lấy từ token, không lấy từ URL/query/body
- *
- * Dựng app thật với JwtStrategy thật (gọi HTTP qua supertest), chỉ thay service bằng bản giả.
- */
 describe('Route REST cần đăng nhập', () => {
   let app: INestApplication<App>;
   let token: string;
@@ -109,7 +102,6 @@ describe('Route REST cần đăng nhập', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
-    // Giống main.ts: DTO chỉ có tác dụng khi có ValidationPipe.
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, transform: true }),
     );
@@ -132,6 +124,12 @@ describe('Route REST cần đăng nhập', () => {
     ['post', '/conversations'],
     ['get', `/conversations/${CONVERSATION_ID}`],
     ['delete', `/conversations/${CONVERSATION_ID}`],
+    ['get', '/conversations/channels'],
+    ['post', '/conversations/channels'],
+    ['patch', `/conversations/${CONVERSATION_ID}`],
+    ['post', `/conversations/${CONVERSATION_ID}/join`],
+    ['post', `/conversations/${CONVERSATION_ID}/leave`],
+    ['post', `/conversations/${CONVERSATION_ID}/members`],
     ['get', `/messages/conversation/${CONVERSATION_ID}`],
     ['get', `/messages/${CONVERSATION_ID}`],
     ['get', '/messages/search?q=abc'],
@@ -221,7 +219,6 @@ describe('Route REST cần đăng nhập', () => {
       expect(conversationsService.findIdsByUserId).toHaveBeenCalledWith(
         ALICE.id,
       );
-      // Từ khoá đã được bỏ khoảng trắng hai đầu.
       expect(messagesService.search).toHaveBeenCalledWith(
         [CONVERSATION_ID],
         'hợp đồng',

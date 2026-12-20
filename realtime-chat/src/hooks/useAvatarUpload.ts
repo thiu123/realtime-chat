@@ -6,13 +6,9 @@ import { readFileAsBase64 } from "@/lib/files";
 import { updateUserAvatar } from "@/services/chat.service";
 import { useAuthStore } from "@/stores/auth.store";
 
-/** Ảnh đại diện lưu base64 thẳng trong database nên phải giới hạn dung lượng. */
+// Ảnh đại diện lưu base64 trong database nên phải giới hạn dung lượng.
 const MAX_AVATAR_SIZE = 500 * 1024; // 500KB
 
-/**
- * Xử lý việc đổi ảnh đại diện: kiểm tra dung lượng, đọc file, gọi API,
- * rồi cập nhật luôn vào auth store để giao diện đổi ngay.
- */
 export function useAvatarUpload() {
   const currentUserId = useAuthStore((state) => state.user?.id);
   const updateAvatar = useAuthStore((state) => state.updateAvatar);

@@ -1,11 +1,6 @@
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 
-/**
- * Dữ liệu được phép sửa của một user.
- * Cố ý KHÔNG cho sửa email và password ở đây:
- * - email là định danh đăng nhập,
- * - password phải đi qua luồng riêng để được hash lại.
- */
+// Cố ý không cho sửa email/password: password phải đi qua luồng đổi mật khẩu để được hash.
 export class UpdateUserDto {
   @IsOptional()
   @IsString()

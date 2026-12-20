@@ -11,10 +11,6 @@ import { MessageList } from "./MessageList";
 import { Button } from "@/components/ui/button";
 import { useChatStore } from "@/stores/chat.store";
 
-/**
- * Cột giữa: tiêu đề + danh sách tin nhắn + khung soạn tin.
- * Không nhận props: mỗi phần con tự đọc store phần nó cần.
- */
 export function ChatPanel() {
   const hasActiveConversation = useChatStore((state) =>
     Boolean(state.activeConversation()),
@@ -29,7 +25,7 @@ export function ChatPanel() {
         <EmptyState
           icon={MessageSquarePlus}
           title="Pick a conversation"
-          description="Choose someone from Direct messages, or start a new one."
+          description="Choose a channel or someone from Direct messages, or start a new one."
           action={
             <ContactsModal>
               <Button>New message</Button>
@@ -45,8 +41,7 @@ export function ChatPanel() {
       <ChatHeader />
       <ChatNotice />
       <MessageList />
-      {/* `key` không phải prop truyền dữ liệu: nó bảo React tạo ô soạn tin mới mỗi khi đổi
-          đoạn chat, để ảnh đính kèm của đoạn trước không bị gửi nhầm sang đoạn sau. */}
+      {/* `key` tạo lại ô soạn tin khi đổi đoạn chat, để ảnh đính kèm không bị gửi nhầm sang đoạn khác. */}
       <MessageInput key={activeConversationId} />
     </div>
   );

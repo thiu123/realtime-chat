@@ -15,19 +15,12 @@ import type {
   User,
 } from "@/types/chat";
 
-/**
- * Chuyển dữ liệu từ backend (ApiXxx) sang dữ liệu cho giao diện (types/chat).
- * Gom về một file để khi backend đổi field, chỉ phải sửa ở đây.
- */
-
-/** Giờ hiển thị cạnh mỗi cuộc trò chuyện, ví dụ "9:41 PM". */
 export const formatTime = (isoDate: string): string =>
   new Date(isoDate).toLocaleTimeString([], {
     hour: "numeric",
     minute: "2-digit",
   });
 
-/** Dòng chữ xem trước hiển thị dưới tên người trong danh sách chat. */
 export const getConversationPreview = (
   message?: ApiMessage | null,
 ): string => {
@@ -44,21 +37,25 @@ export const toUIConversation = (
   conversation: ApiConversation,
   currentUserId: string,
 ): Conversation => {
-  // Chat 1-1 nên "người kia" là người tham gia không phải mình.
-  const otherUser = conversation.participants.find(
-    (participant) => participant.id !== currentUserId,
-  );
+  const members = conversation.participants.map(toUIUser);
+  const isChannel = conversation.type === "channel";
+  const other = isChannel
+    ? undefined
+    : (members.find((member) => member.id !== currentUserId) ?? {
+        id: "",
+        name: "Unknown",
+        avatar: "",
+      });
 
   return {
     id: conversation.id,
-    user: {
-      id: otherUser?.id ?? "",
-      name: otherUser?.name ?? "Unknown",
-      avatar: otherUser?.avatar ?? "",
-      statusEmoji: otherUser?.statusEmoji ?? "",
-      statusText: otherUser?.statusText ?? "",
-      online: false, // sẽ được cập nhật lại qua sự kiện presence
-    },
+    type: conversation.type ?? "direct",
+    name: isChannel ? (conversation.name ?? "channel") : (other?.name ?? ""),
+    description: conversation.description ?? "",
+    isPrivate: conversation.isPrivate ?? false,
+    createdById: conversation.createdById ?? null,
+    user: other,
+    members,
     lastMessage: getConversationPreview(conversation.lastMessage),
     timestamp: conversation.lastMessageAt
       ? formatTime(conversation.lastMessageAt)
@@ -67,11 +64,7 @@ export const toUIConversation = (
   };
 };
 
-/**
- * Backend trả mỗi reaction là một dòng (tin nhắn, người, emoji); UI cần gom theo emoji để vẽ
- * "👍 2". Sắp theo giờ thả để loại emoji nào xuất hiện trước thì đứng trước, và thứ tự này
- * không nhảy lung tung mỗi lần có người thả thêm.
- */
+// Sắp theo giờ thả để thứ tự emoji không nhảy lung tung mỗi lần có người thả thêm.
 export const groupReactions = (
   reactions?: ApiMessageReaction[],
 ): MessageReaction[] => {
@@ -88,7 +81,6 @@ export const groupReactions = (
 };
 
 export const toUIMessage = (message: ApiMessage): Message => {
-  // Backend trả `reads` là các dòng (tin nhắn, người đọc); UI chỉ cần danh sách id.
   const readBy = (message.reads ?? []).map((read) => read.userId);
 
   return {
@@ -97,21 +89,19 @@ export const toUIMessage = (message: ApiMessage): Message => {
     content: message.content,
     type: message.type || "text",
     timestamp: message.createdAt,
-    // Đổi đường dẫn server ("/api/uploads/...") thành URL đầy đủ ngay ở đây, để mọi nơi vẽ ảnh/file
-    // (dòng tin, lightbox, panel ảnh) dùng thẳng mà không phải tự nối origin.
+    // Đổi đường dẫn server thành URL đầy đủ ngay ở đây để mọi nơi vẽ ảnh/file dùng thẳng.
     imageUrl: resolveFileUrl(message.imageUrl),
     fileUrl: resolveFileUrl(message.fileUrl),
     fileName: message.fileName ?? undefined,
     fileSize: message.fileSize ?? undefined,
     pinnedAt: message.pinnedAt ?? undefined,
     readBy,
-    // Người gửi luôn nằm sẵn trong readBy, nên >1 nghĩa là người kia đã đọc.
+    // Người gửi luôn nằm trong readBy nên >1 nghĩa là người kia đã đọc.
     read: readBy.length > 1,
     reactions: groupReactions(message.reactions),
   };
 };
 
-/** Người dùng của API -> người dùng của UI (bỏ email, bỏ null). */
 export const toUIUser = (user: ApiUser): User => ({
   id: user.id,
   name: user.name,
@@ -121,7 +111,6 @@ export const toUIUser = (user: ApiUser): User => ({
   online: user.online,
 });
 
-/** Tin nhắn của API -> bản rút gọn cho danh sách tìm kiếm / ghim / đã lưu. */
 export const toMessageSnippet = (message: ApiMessage): MessageSnippet => ({
   id: message.id,
   conversationId: message.conversationId,
@@ -140,7 +129,6 @@ export const toSavedItem = (bookmark: ApiBookmark): SavedItem => ({
   message: toMessageSnippet(bookmark.message),
 });
 
-/** Dòng chữ mô tả một tin trong danh sách (kết quả tìm kiếm, tin ghim, tin đã lưu). */
 export const getSnippetText = (snippet: MessageSnippet): string => {
   if (snippet.content) return snippet.content;
   if (snippet.type === "image") return "Photo";
