@@ -30,6 +30,11 @@ import { UsersModule } from './users/users.module';
         // Đọc/ghi giờ theo UTC để ngày giờ trả về client không bị lệch múi giờ.
         timezone: 'Z',
         autoLoadEntities: true,
+        // MySQL 8 mới khởi động cần lấy public key để xác thực; chỉ bật trong mạng nội bộ docker.
+        extra: {
+          allowPublicKeyRetrieval:
+            config.get<string>('DB_ALLOW_PUBLIC_KEY_RETRIEVAL') === 'true',
+        },
         // Sửa entity có thể mất dữ liệu: mặc định tắt ở production, ép bằng DB_SYNCHRONIZE.
         synchronize:
           config.get<string>('DB_SYNCHRONIZE') !== undefined

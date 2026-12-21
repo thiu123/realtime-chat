@@ -8,6 +8,14 @@ import {
   toUIConversation,
   toUIMessage,
 } from "@/lib/chat-mappers";
+import {
+  abandonCall,
+  handleCallAccepted,
+  handleCallAnsweredElsewhere,
+  handleCallEnded,
+  handleCallSignal,
+  handleIncomingCall,
+} from "@/hooks/useCallActions";
 import { refreshAccessToken } from "@/lib/axios";
 import {
   isUserLookingAtApp,
@@ -218,8 +226,16 @@ export function useChatSocket() {
         }
       }),
 
+      chatSocket.on("incomingCall", handleIncomingCall),
+      chatSocket.on("callAccepted", (payload) => void handleCallAccepted(payload)),
+      chatSocket.on("callSignal", (payload) => void handleCallSignal(payload)),
+      chatSocket.on("callEnded", handleCallEnded),
+      chatSocket.on("callAnsweredElsewhere", handleCallAnsweredElsewhere),
+
+      // Nối lại sau khi rớt mạng: server đã gỡ cuộc gọi lúc socket cũ ngắt nên giữ lại chỉ là cuộc gọi "ma".
       chatSocket.onConnect(() => {
         triedRefresh = false;
+        abandonCall("The call was interrupted by a connection problem.");
       }),
 
       // willRetry=true (rớt mạng) thì socket.io tự nối lại. Còn lại thường là access token hết hạn: làm mới rồi nối lại, không được thì đăng nhập lại.
@@ -251,6 +267,7 @@ export function useChatSocket() {
         markActiveConversationReadIfViewing,
       );
       window.removeEventListener("focus", markActiveConversationReadIfViewing);
+      abandonCall();
       chatSocket.disconnect();
     };
   }, [currentUserId, hasToken, clearAuth]);

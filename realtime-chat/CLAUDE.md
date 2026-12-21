@@ -20,7 +20,7 @@ Chưa có test tự động.
 
 ## Cấu hình
 
-`.env.local` có `NEXT_PUBLIC_API_URL` (ví dụ `http://localhost:5000/api`) và `NEXT_PUBLIC_SOCKET_URL` (ví dụ `http://localhost:5000`, **không** có `/api`). Không đọc hay in giá trị các file `.env*`.
+`.env.local` có `NEXT_PUBLIC_API_URL` (ví dụ `http://localhost:5000/api`) và `NEXT_PUBLIC_SOCKET_URL` (ví dụ `http://localhost:5000`, **không** có `/api`). Tuỳ chọn `NEXT_PUBLIC_ICE_SERVERS` (JSON, ví dụ `[{"urls":"stun:..."},{"urls":"turn:...","username":"..","credential":".."}]`): máy chủ STUN/TURN cho cuộc gọi, mặc định chỉ có STUN của Google. Không đọc hay in giá trị các file `.env*`.
 Alias import: `@/*` trỏ tới `src/*`.
 
 ## Cấu trúc `src/`
@@ -33,12 +33,12 @@ Alias import: `@/*` trỏ tới `src/*`.
   - `dialogs/` (`ChatDialogs` và mọi hộp thoại/modal), `shared/` (khối dùng chung trong chat: `ChatAvatar`, `ChannelIcon`, `EmptyState`, `HighlightedText`, `SnippetListItem`, `EmojiPicker*`)
 - `components/auth/` — các mảnh dùng chung cho trang đăng nhập và đăng ký
 - `components/ui/` — nút, input, dialog, `form-error`... theo kiểu shadcn; dùng được ở mọi nơi. Thiếu component nào thì thêm bằng `npx shadcn add <tên>`
-- `hooks/` — logic gắn với giao diện (`useChatSocket`, `useChatData`, `useChatActions`, `useChatParticipants`, `useRequireAuth`...). Thêm: `useMessageSearch` (tìm trong nội dung tin, debounce), `useJumpToMessage` (+ hàm `jumpToMessage`: mở đoạn chat, tải lùi tin cũ, cuộn, làm nổi bật), `useSavedActions` (`saveMessage`/`unsaveMessage`), `useModerationActions` (`blockUser`/`unblockUser`/`reportUser`)
+- `hooks/` — logic gắn với giao diện (`useChatSocket`, `useChatData`, `useChatActions`, `useChatParticipants`, `useRequireAuth`...). Thêm: `useMessageSearch` (tìm trong nội dung tin, debounce), `useJumpToMessage` (+ hàm `jumpToMessage`: mở đoạn chat, tải lùi tin cũ, cuộn, làm nổi bật), `useSavedActions` (`saveMessage`/`unsaveMessage`), `useModerationActions` (`blockUser`/`unblockUser`/`reportUser`), `useCallActions` (cuộc gọi, xem mục "Gọi thoại / video")
 - `services/` — gọi API (`auth.service`, `chat.service`) và socket (`socket.service`)
-- `stores/` — zustand: `auth.store` (user + token), `chat.store` (dữ liệu chat, kể cả "ai đang gõ", "tin đang sửa", bản nháp từng đoạn chat `drafts`), `ui.store` (panel/hộp thoại/lightbox nào đang mở), `theme.store`, `notification.store` (tuỳ chọn thông báo + đoạn chat đã tắt thông báo `mutedConversations`)
+- `stores/` — zustand: `auth.store` (user + token), `chat.store` (dữ liệu chat, kể cả "ai đang gõ", "tin đang sửa", bản nháp từng đoạn chat `drafts`), `ui.store` (panel/hộp thoại/lightbox nào đang mở), `theme.store`, `notification.store` (tuỳ chọn thông báo + đoạn chat đã tắt thông báo `mutedConversations`), `call.store` (cuộc gọi hiện tại + luồng âm thanh/hình của hai bên; không lưu localStorage)
   - Thêm `saved.store` (tin đã lưu "Save for later", mọi đoạn chat) và `moderation.store` (người mình đã chặn). `chat.store` giữ thêm `pinnedMessages` (tin ghim của đoạn chat đang mở), `jumpTarget`/`highlightedMessageId` (cuộn tới tin), `unreadHoldId` (xem "Hành vi cần giữ"). `ui.store` giữ cờ các hộp thoại mới (ghim, đã lưu, đã chặn, đổi mật khẩu, báo cáo) và `notice` (thông báo nhẹ đầu khung chat, gọi `showNotice(text)`).
   - Chỉ `auth`, `theme`, `notification` được lưu vào localStorage (`persist`). `chat` và `ui` nằm trong RAM, tải lại trang là mất (bản nháp cũng vậy).
-- `lib/` — `axios.ts` (interceptor tự làm mới token), `search.ts` (cắt đoạn quanh từ khoá, tô nổi), `files.ts` (kiểm tra file tải lên, `resolveFileUrl`, `formatFileSize`), `chat-mappers.ts` (đổi dữ liệu API sang kiểu của UI), `message-layout.ts` (nhóm tin theo ngày, gộp cụm, dấu Sent/Seen), `format-message.tsx`, `files.ts`, `emojis.ts`, `errors.ts`, `utils.ts`
+- `lib/` — `axios.ts` (interceptor tự làm mới token), `search.ts` (cắt đoạn quanh từ khoá, tô nổi), `files.ts` (kiểm tra file tải lên, `resolveFileUrl`, `formatFileSize`), `chat-mappers.ts` (đổi dữ liệu API sang kiểu của UI), `message-layout.ts` (nhóm tin theo ngày, gộp cụm, dấu Sent/Seen), `webrtc.ts` (cấu hình ICE, xin micro/camera, đổi lỗi thành câu dễ hiểu), `ringtone.ts` (chuông cuộc gọi đến), `format-message.tsx`, `files.ts`, `emojis.ts`, `errors.ts`, `utils.ts`
 - `types/` — `api.ts` (hình dạng dữ liệu backend), `chat.ts` (kiểu của UI)
 
 Quy ước:
@@ -56,6 +56,17 @@ Quy ước:
 - "Mình" và "người kia" lấy bằng `useChatParticipants()`.
 - Ngoại lệ: khối giao diện dùng chung, hiển thị dữ liệu khác nhau ở nhiều nơi, vẫn nhận props như thẻ HTML: `components/ui/*`, `ChatAvatar`, `EmptyState`, `EmojiPickerPanel`, `EmojiPickerButton`, `ImageAttachmentPreview`, `FileAttachmentPreview`, `FileTypeIcon`, `HighlightedText`, `SnippetListItem`, các ô form ở `components/auth/`. `FileAttachmentCard({ message })` và `MessageSearchResultItem({ result })` vẫn theo quy tắc "một thứ định danh dòng".
 - Selector zustand phải trả về giá trị có sẵn trong state hoặc giá trị nguyên thuỷ (boolean, string). Trả về object/mảng MỚI mỗi lần (`state => ({ a, b })`, `.filter(...)`) sẽ làm component vẽ lại vô hạn.
+
+## Gọi thoại / video (WebRTC)
+
+- Chỉ chat 1-1 (nút Phone / Video ở `ChatHeader`, mờ đi nếu người kia offline, đã bị chặn hoặc mình đang trong cuộc gọi khác). Server chỉ chuyển tiếp tín hiệu qua socket; âm thanh / hình đi thẳng giữa hai trình duyệt.
+- `hooks/useCallActions.ts` là nơi DUY NHẤT giữ `RTCPeerConnection` (biến module, vì chỉ có một cuộc gọi cùng lúc). Hàm export: `startCall(video)`, `acceptCall()`, `endCall()` (huỷ / từ chối / cúp), `toggleMic()`, `toggleCamera()`, `abandonCall()` và các `handle*` do `useChatSocket` gắn vào socket (`incomingCall`, `callAccepted`, `callSignal`, `callEnded`, `callAnsweredElsewhere`). Trạng thái hiển thị nằm ở `call.store`; `components/chat/call/CallOverlay` (gắn ở `app/page.tsx`, không props) vẽ cuộc gọi đến / đang gọi / đang nói chuyện.
+- Luồng: người gọi xin micro/camera → `callInvite` → nhận `callId`. Người nhận bấm nghe → xin micro/camera, TẠO peer connection, rồi mới `callAccept`. Người gọi nhận `callAccepted` → tạo offer → `callSignal`; người nhận trả answer; hai bên trao ICE candidate (candidate tới trước khi có remote description thì xếp hàng `pendingCandidates`). `connectionState === "connected"` thì chuyển sang `active`, `failed` thì tự cúp.
+- Biến `session` tăng mỗi lần bắt đầu / dọn cuộc gọi: mọi bước `await` (xin quyền, chờ ack) phải so với nó để biết mình đã bị huỷ giữa chừng, nếu không sẽ bật lại cuộc gọi đã cúp hoặc để rò micro/camera.
+- Socket nối lại (`onConnect`) hoặc hook huỷ thì `abandonCall()`: server đã gỡ cuộc gọi khi socket cũ ngắt, giữ lại chỉ là cuộc gọi "ma".
+- Cần HTTPS (hoặc localhost) mới xin được micro/camera. Chỉ có STUN thì người sau NAT đối xứng có thể không nối được: thêm TURN qua `NEXT_PUBLIC_ICE_SERVERS`.
+- Hộp thoại cuộc gọi cố ý KHÔNG đưa focus vào nút nào: người dùng đang gõ dở mà bấm Enter thì không được vô tình nghe máy hoặc từ chối.
+- Chưa có: gọi nhóm / trong channel, chia sẻ màn hình, lịch sử cuộc gọi trong khung chat, chuyển sang gọi thoại khi không có camera.
 
 ## Channel
 

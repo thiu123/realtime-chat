@@ -50,6 +50,25 @@ export interface MarkAsReadPayload {
   conversationId: string;
 }
 
+export interface CallInvitePayload {
+  conversationId: string;
+  video?: boolean;
+}
+
+export interface CallAcceptPayload {
+  callId: string;
+}
+
+export interface CallEndPayload {
+  callId: string;
+}
+
+// `data` là SDP hoặc ICE candidate; server chỉ chuyển tiếp, không đọc.
+export interface CallSignalPayload {
+  callId: string;
+  data: unknown;
+}
+
 export interface ChatSocketData {
   userId?: string;
 }

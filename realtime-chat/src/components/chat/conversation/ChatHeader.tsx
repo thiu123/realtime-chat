@@ -5,18 +5,21 @@ import { Bell, BellOff, Info, Phone, Pin, Video } from "lucide-react";
 import { ChannelIcon } from "@/components/chat/shared/ChannelIcon";
 import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { Button } from "@/components/ui/button";
+import { startCall } from "@/hooks/useCallActions";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { formatStatus } from "@/lib/utils";
+import { useCallStore } from "@/stores/call.store";
 import { useChatStore } from "@/stores/chat.store";
+import { selectIsBlocked, useModerationStore } from "@/stores/moderation.store";
 import {
   selectIsMuted,
   useNotificationStore,
 } from "@/stores/notification.store";
 import { useUiStore } from "@/stores/ui.store";
 
-const PLACEHOLDER_ACTIONS = [
-  { icon: Phone, label: "Voice call" },
-  { icon: Video, label: "Video call" },
+const CALL_ACTIONS = [
+  { icon: Phone, label: "Voice call", video: false },
+  { icon: Video, label: "Video call", video: true },
 ];
 
 export function ChatHeader() {
@@ -28,8 +31,18 @@ export function ChatHeader() {
   const toggleMuted = useNotificationStore((state) => state.toggleMuted);
   const pinnedCount = useChatStore((state) => state.pinnedMessages.length);
   const setPinnedDialogOpen = useUiStore((state) => state.setPinnedDialogOpen);
+  const inCall = useCallStore((state) => state.call !== null);
+  const isBlocked = useModerationStore(selectIsBlocked(user?.id));
 
   if (!conversation) return null;
+
+  const callBlocker = inCall
+    ? "You’re already in a call"
+    : isBlocked
+      ? "You blocked this person"
+      : user && !user.online
+        ? `${user.name} is offline`
+        : null;
 
   const muteLabel = muted ? "Unmute conversation" : "Mute conversation";
 
@@ -63,19 +76,21 @@ export function ChatHeader() {
       </div>
 
       <div className="flex items-center gap-0.5">
-        {PLACEHOLDER_ACTIONS.map(({ icon: Icon, label }) => (
-          <Button
-            key={label}
-            variant="ghost"
-            size="icon"
-            title={`${label} (coming soon)`}
-            aria-label={`${label} (coming soon)`}
-            disabled
-            className="[@media(pointer:coarse)]:size-11"
-          >
-            <Icon />
-          </Button>
-        ))}
+        {user &&
+          CALL_ACTIONS.map(({ icon: Icon, label, video }) => (
+            <Button
+              key={label}
+              variant="ghost"
+              size="icon"
+              title={callBlocker ?? label}
+              aria-label={label}
+              disabled={callBlocker !== null}
+              onClick={() => void startCall(video)}
+              className="[@media(pointer:coarse)]:size-11"
+            >
+              <Icon />
+            </Button>
+          ))}
 
         <Button
           variant="ghost"

@@ -5,6 +5,7 @@ import { ConversationsModule } from '../conversations/conversations.module';
 import { MessagesModule } from '../messages/messages.module';
 import { ModerationModule } from '../moderation/moderation.module';
 import { UsersModule } from '../users/users.module';
+import { CallsService } from './calls.service';
 import { ChatGateway } from './chat.gateway';
 import { PresenceService } from './presence.service';
 import { WsAuthService } from './ws-auth.service';
@@ -17,6 +18,6 @@ import { WsAuthService } from './ws-auth.service';
     AuthModule,
     ModerationModule,
   ],
-  providers: [ChatGateway, PresenceService, WsAuthService],
+  providers: [ChatGateway, PresenceService, WsAuthService, CallsService],
 })
 export class ChatModule {}

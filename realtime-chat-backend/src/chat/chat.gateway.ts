@@ -21,6 +21,10 @@ import { ModerationService } from '../moderation/moderation.service';
 import { UpdateStatusDto } from '../users/dto/update-status.dto';
 import { UsersService } from '../users/users.service';
 import type {
+  CallAcceptPayload,
+  CallEndPayload,
+  CallInvitePayload,
+  CallSignalPayload,
   ChatServer,
   ChatSocket,
   DeleteMessagePayload,
@@ -33,6 +37,7 @@ import type {
   TypingPayload,
   UpdateMessagePayload,
 } from './chat.types';
+import { Call, CallEndReason, CallsService } from './calls.service';
 import { PresenceService } from './presence.service';
 import { WsAuthService } from './ws-auth.service';
 
@@ -55,6 +60,7 @@ export class ChatGateway
     private readonly wsAuthService: WsAuthService,
     private readonly moderationService: ModerationService,
     private readonly conversationEvents: ConversationEvents,
+    private readonly callsService: CallsService,
   ) {}
 
   // Middleware chạy trước khi kết nối được thiết lập, nên token sai thì client không connect được.
@@ -132,6 +138,15 @@ export class ChatGateway
       userId: result.userId,
       online: result.isOnline,
     });
+
+    const droppedCalls = this.callsService.endBySocket(
+      client.id,
+      result.userId,
+      result.isOnline,
+    );
+    for (const call of droppedCalls) {
+      this.emitCallEnded(call, 'disconnected');
+    }
   }
 
   @SubscribeMessage('updateStatus')
@@ -488,6 +503,165 @@ export class ChatGateway
     } catch (error) {
       return this.toErrorResponse(error, 'Đánh dấu chưa đọc thất bại');
     }
+  }
+
+  @SubscribeMessage('callInvite')
+  async handleCallInvite(
+    @ConnectedSocket() client: ChatSocket,
+    @MessageBody() payload: CallInvitePayload,
+  ) {
+    const callerId = this.getUserId(client);
+    if (!callerId) {
+      return this.unauthorized();
+    }
+
+    try {
+      const conversation = await this.conversationsService.findByIdForUser(
+        payload?.conversationId,
+        callerId,
+      );
+      if (!conversation) {
+        return {
+          status: 'error',
+          message: 'Không có quyền gọi ở đoạn chat này',
+        };
+      }
+      if (conversation.type !== ConversationType.DIRECT) {
+        return { status: 'error', message: 'Chỉ gọi được trong chat 1-1' };
+      }
+
+      const callee = conversation.participants.find(
+        (participant) => participant.id !== callerId,
+      );
+      const caller = conversation.participants.find(
+        (participant) => participant.id === callerId,
+      );
+      if (!callee || !caller) {
+        return {
+          status: 'error',
+          message: 'Không tìm thấy người nhận cuộc gọi',
+        };
+      }
+
+      if (await this.moderationService.isBlockedBetween(callerId, callee.id)) {
+        return { status: 'error', message: 'Không thể gọi cho người này' };
+      }
+      if (!this.presenceService.isOnline(callee.id)) {
+        return { status: 'error', message: 'Người này đang offline' };
+      }
+
+      const video = payload.video === true;
+      const call = this.callsService.start(
+        {
+          conversationId: conversation.id,
+          callerId,
+          calleeId: callee.id,
+          video,
+          callerSocketId: client.id,
+        },
+        (expired) => this.emitCallEnded(expired, 'missed'),
+      );
+
+      this.server.to(this.getUserRoom(callee.id)).emit('incomingCall', {
+        callId: call.id,
+        conversationId: conversation.id,
+        video,
+        caller: { id: caller.id, name: caller.name, avatar: caller.avatar },
+      });
+
+      return { status: 'ringing', callId: call.id };
+    } catch (error) {
+      return this.toErrorResponse(error, 'Bắt đầu cuộc gọi thất bại');
+    }
+  }
+
+  @SubscribeMessage('callAccept')
+  handleCallAccept(
+    @ConnectedSocket() client: ChatSocket,
+    @MessageBody() payload: CallAcceptPayload,
+  ) {
+    const userId = this.getUserId(client);
+    if (!userId) {
+      return this.unauthorized();
+    }
+
+    try {
+      const call = this.callsService.accept(payload?.callId, userId, client.id);
+
+      this.server.to(call.callerSocketId).emit('callAccepted', {
+        callId: call.id,
+      });
+      // Các tab khác của người nhận đang đổ chuông thì tắt đi.
+      client.to(this.getUserRoom(userId)).emit('callAnsweredElsewhere', {
+        callId: call.id,
+      });
+
+      return { status: 'ok' };
+    } catch (error) {
+      return this.toErrorResponse(error, 'Nghe máy thất bại');
+    }
+  }
+
+  // Cùng một sự kiện cho huỷ (người gọi), từ chối (người nhận) và cúp máy; server tự suy ra lý do.
+  @SubscribeMessage('callEnd')
+  handleCallEnd(
+    @ConnectedSocket() client: ChatSocket,
+    @MessageBody() payload: CallEndPayload,
+  ) {
+    const userId = this.getUserId(client);
+    if (!userId) {
+      return this.unauthorized();
+    }
+
+    try {
+      const { call, reason } = this.callsService.end(payload?.callId, userId);
+      this.emitCallEnded(call, reason);
+
+      return { status: 'ok' };
+    } catch (error) {
+      return this.toErrorResponse(error, 'Kết thúc cuộc gọi thất bại');
+    }
+  }
+
+  @SubscribeMessage('callSignal')
+  handleCallSignal(
+    @ConnectedSocket() client: ChatSocket,
+    @MessageBody() payload: CallSignalPayload,
+  ) {
+    const userId = this.getUserId(client);
+    if (!userId) {
+      return this.unauthorized();
+    }
+
+    try {
+      if (typeof payload?.data !== 'object' || payload.data === null) {
+        return { status: 'error', message: 'Dữ liệu cuộc gọi không hợp lệ' };
+      }
+
+      const targetSocketId = this.callsService.getRelayTarget(
+        payload.callId,
+        userId,
+        client.id,
+      );
+      this.server.to(targetSocketId).emit('callSignal', {
+        callId: payload.callId,
+        data: payload.data,
+      });
+
+      return { status: 'ok' };
+    } catch (error) {
+      return this.toErrorResponse(
+        error,
+        'Chuyển tiếp tín hiệu cuộc gọi thất bại',
+      );
+    }
+  }
+
+  // Gửi vào room của cả hai người để mọi tab đều tắt giao diện cuộc gọi.
+  private emitCallEnded(call: Call, reason: CallEndReason) {
+    this.server
+      .to([this.getUserRoom(call.callerId), this.getUserRoom(call.calleeId)])
+      .emit('callEnded', { callId: call.id, reason });
   }
 
   private getUserId(client: ChatSocket): string | null {

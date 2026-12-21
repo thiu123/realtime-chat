@@ -1,5 +1,6 @@
 "use client";
 
+import { CallOverlay } from "@/components/chat/call/CallOverlay";
 import { AppSidebar } from "@/components/chat/sidebar/AppSidebar";
 import { ChatDialogs } from "@/components/chat/dialogs/ChatDialogs";
 import { ChatLoadingScreen } from "@/components/chat/layout/ChatLoadingScreen";
@@ -72,6 +73,7 @@ export default function ChatPage() {
 
       <ImageLightbox />
       <ChatDialogs />
+      <CallOverlay />
     </div>
   );
 }

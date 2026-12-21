@@ -102,6 +102,25 @@ export interface ApiUploadResult {
   isImage: boolean;
 }
 
+export type CallEndReason =
+  | "cancelled"
+  | "rejected"
+  | "hangup"
+  | "missed"
+  | "disconnected";
+
+export interface ApiIncomingCall {
+  callId: string;
+  conversationId: string;
+  video: boolean;
+  caller: { id: string; name: string; avatar?: string | null };
+}
+
+// Server chỉ chuyển tiếp: SDP (offer / answer) hoặc một ICE candidate.
+export type CallSignalData =
+  | { type: "offer" | "answer"; sdp: string }
+  | { candidate: RTCIceCandidateInit };
+
 export interface ApiMessageSearchResult {
   messages: ApiMessage[];
 }

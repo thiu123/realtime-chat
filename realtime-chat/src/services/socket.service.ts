@@ -2,8 +2,11 @@ import { io, Socket } from "socket.io-client";
 
 import type {
   ApiConversation,
+  ApiIncomingCall,
   ApiMessage,
   ApiMessageReaction,
+  CallEndReason,
+  CallSignalData,
   MessageType,
 } from "@/types/api";
 
@@ -22,6 +25,11 @@ export const SOCKET_EVENTS = {
   markAsUnread: "markAsUnread",
   pinMessage: "pinMessage",
   updateStatus: "updateStatus",
+  callInvite: "callInvite",
+  callAccept: "callAccept",
+  callEnd: "callEnd",
+  // Cùng tên ở cả hai chiều: client gửi SDP / ICE lên, server chuyển tiếp xuống tab của người kia.
+  callSignal: "callSignal",
 
   // Server -> Client
   presenceUpdate: "presence:update",
@@ -36,6 +44,10 @@ export const SOCKET_EVENTS = {
   userStatusUpdate: "userStatusUpdate",
   conversationUpdated: "conversationUpdated",
   conversationRemoved: "conversationRemoved",
+  incomingCall: "incomingCall",
+  callAccepted: "callAccepted",
+  callAnsweredElsewhere: "callAnsweredElsewhere",
+  callEnded: "callEnded",
 } as const;
 
 interface ServerEventPayloads {
@@ -59,6 +71,13 @@ interface ServerEventPayloads {
   conversationUpdated: ApiConversation;
   // Mình rời / bị xoá khỏi channel, hoặc channel bị xoá.
   conversationRemoved: { conversationId: string };
+  incomingCall: ApiIncomingCall;
+  // Người kia đã nghe máy: người gọi bắt đầu tạo offer.
+  callAccepted: { callId: string };
+  // Một tab khác của mình đã nghe máy, tab này tắt chuông.
+  callAnsweredElsewhere: { callId: string };
+  callEnded: { callId: string; reason: CallEndReason };
+  callSignal: { callId: string; data: CallSignalData };
 }
 
 type ServerEventName = keyof ServerEventPayloads & string;
@@ -174,6 +193,24 @@ class ChatSocket {
 
   markAsRead(payload: { conversationId: string }) {
     this.emit(SOCKET_EVENTS.markAsRead, payload);
+  }
+
+  // Trả callId ngay khi server bắt đầu đổ chuông; reject nếu người kia offline, bận hoặc đã chặn nhau.
+  callInvite(payload: { conversationId: string; video: boolean }) {
+    return this.request<{ callId: string }>(SOCKET_EVENTS.callInvite, payload);
+  }
+
+  callAccept(payload: { callId: string }) {
+    return this.request(SOCKET_EVENTS.callAccept, payload);
+  }
+
+  // Huỷ, từ chối hay cúp máy đều dùng chung: server tự suy ra lý do.
+  callEnd(payload: { callId: string }) {
+    return this.request(SOCKET_EVENTS.callEnd, payload);
+  }
+
+  callSignal(payload: { callId: string; data: CallSignalData }) {
+    return this.request(SOCKET_EVENTS.callSignal, payload);
   }
 
   // Chờ server trả lời để hộp thoại biết lưu thành công hay thất bại.

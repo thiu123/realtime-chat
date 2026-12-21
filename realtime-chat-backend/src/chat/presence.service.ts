@@ -39,6 +39,10 @@ export class PresenceService {
     return { userId, isOnline };
   }
 
+  isOnline(userId: string): boolean {
+    return this.socketsByUser.has(userId);
+  }
+
   getOnlineUserIds(): string[] {
     return Array.from(this.socketsByUser.keys());
   }
