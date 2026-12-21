@@ -54,6 +54,7 @@ export const toUIConversation = (
     description: conversation.description ?? "",
     isPrivate: conversation.isPrivate ?? false,
     createdById: conversation.createdById ?? null,
+    adminIds: conversation.adminIds ?? [],
     user: other,
     members,
     lastMessage: getConversationPreview(conversation.lastMessage),

@@ -59,6 +59,8 @@ export interface Conversation {
   description: string;
   isPrivate: boolean;
   createdById: string | null;
+  /** Id các quản trị viên channel (người tạo mặc định là admin). */
+  adminIds: string[];
   /** Người còn lại của chat 1-1. Channel thì không có. */
   user?: User;
   /** Tất cả thành viên, kể cả mình. */

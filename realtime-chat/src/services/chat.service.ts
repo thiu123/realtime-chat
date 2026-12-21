@@ -93,6 +93,28 @@ export const addChannelMembersRequest = async (
   return response.data;
 };
 
+export const removeChannelMemberRequest = async (
+  conversationId: string,
+  userId: string,
+): Promise<ApiConversation> => {
+  const response = await api.delete<ApiConversation>(
+    `/conversations/${conversationId}/members/${userId}`,
+  );
+  return response.data;
+};
+
+export const setChannelAdminRequest = async (
+  conversationId: string,
+  userId: string,
+  isAdmin: boolean,
+): Promise<ApiConversation> => {
+  const url = `/conversations/${conversationId}/admins/${userId}`;
+  const response = isAdmin
+    ? await api.put<ApiConversation>(url)
+    : await api.delete<ApiConversation>(url);
+  return response.data;
+};
+
 export const deleteConversationRequest = async (
   conversationId: string,
 ): Promise<void> => {

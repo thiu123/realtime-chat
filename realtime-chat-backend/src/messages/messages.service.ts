@@ -290,16 +290,22 @@ export class MessagesService {
     return this.findOne(messageId);
   }
 
-  async remove(messageId: string, senderId: string) {
-    // Lấy conversationId trước khi xoá để ChatGateway biết báo vào phòng nào.
-    const { conversationId } = await this.assertOwnedMessage(
-      messageId,
-      senderId,
-    );
+  // asModerator: chủ / quản trị viên channel được xoá tin của người khác.
+  async remove(messageId: string, userId: string, asModerator = false) {
+    const message = await this.findExistingMessage(messageId);
+    if (message.senderId !== userId && !asModerator) {
+      throw new ForbiddenException(
+        'Bạn chỉ thao tác được với tin nhắn của mình',
+      );
+    }
 
     await this.messageRepository.delete(messageId);
 
-    return { message: 'Đã xoá tin nhắn', messageId, conversationId };
+    return {
+      message: 'Đã xoá tin nhắn',
+      messageId,
+      conversationId: message.conversationId,
+    };
   }
 
   // LIKE '%từ khoá%' không dùng được index nên quét toàn bộ tin của các cuộc trò chuyện đó; dữ liệu lớn thì chuyển sang FULLTEXT.
@@ -477,7 +483,7 @@ export class MessagesService {
     return { conversationId: target.conversationId, messageIds };
   }
 
-  private async assertOwnedMessage(messageId: string, senderId: string) {
+  private async findExistingMessage(messageId: string) {
     const message = isUUID(messageId)
       ? await this.messageRepository.findOne({ where: { id: messageId } })
       : null;
@@ -486,6 +492,11 @@ export class MessagesService {
       throw new NotFoundException('Không tìm thấy tin nhắn');
     }
 
+    return message;
+  }
+
+  private async assertOwnedMessage(messageId: string, senderId: string) {
+    const message = await this.findExistingMessage(messageId);
     if (message.senderId !== senderId) {
       throw new ForbiddenException(
         'Bạn chỉ thao tác được với tin nhắn của mình',

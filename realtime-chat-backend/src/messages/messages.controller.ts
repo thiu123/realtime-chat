@@ -82,16 +82,32 @@ export class MessagesController {
   }
 
   @Patch(':id')
-  update(
+  async update(
     @Param('id') id: string,
     @Body() updateMessageDto: UpdateMessageDto,
     @CurrentUser() user: User,
   ) {
+    const message = await this.messagesService.findOne(id);
+    await this.conversationsService.findOneForUser(
+      message.conversationId,
+      user.id,
+    );
+
     return this.messagesService.update(id, user.id, updateMessageDto.content);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string, @CurrentUser() user: User) {
-    return this.messagesService.remove(id, user.id);
+  async remove(@Param('id') id: string, @CurrentUser() user: User) {
+    const message = await this.messagesService.findOne(id);
+    const conversation = await this.conversationsService.findOneForUser(
+      message.conversationId,
+      user.id,
+    );
+    const asModerator = await this.conversationsService.canModerate(
+      conversation,
+      user.id,
+    );
+
+    return this.messagesService.remove(id, user.id, asModerator);
   }
 }

@@ -5,6 +5,8 @@ import {
   deleteConversationRequest,
   joinChannelRequest,
   leaveChannelRequest,
+  removeChannelMemberRequest,
+  setChannelAdminRequest,
   updateChannelRequest,
 } from "@/services/chat.service";
 import { useAuthStore } from "@/stores/auth.store";
@@ -58,4 +60,19 @@ export const addChannelMembers = async (
   userIds: string[],
 ) => {
   saveToStore(await addChannelMembersRequest(conversationId, userIds));
+};
+
+export const removeChannelMember = async (
+  conversationId: string,
+  userId: string,
+) => {
+  saveToStore(await removeChannelMemberRequest(conversationId, userId));
+};
+
+export const setChannelAdmin = async (
+  conversationId: string,
+  userId: string,
+  isAdmin: boolean,
+) => {
+  saveToStore(await setChannelAdminRequest(conversationId, userId, isAdmin));
 };

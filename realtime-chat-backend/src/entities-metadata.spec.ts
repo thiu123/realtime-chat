@@ -2,6 +2,7 @@ import { DataSource } from 'typeorm';
 
 import { RefreshToken } from './auth/entities/refresh-token.entity';
 import { MessageBookmark } from './bookmarks/entities/message-bookmark.entity';
+import { ChannelAdmin } from './conversations/entities/channel-admin.entity';
 import { Conversation } from './conversations/entities/conversation.entity';
 import { MessageReaction } from './messages/entities/message-reaction.entity';
 import { MessageRead } from './messages/entities/message-read.entity';
@@ -17,6 +18,7 @@ describe('Entity metadata', () => {
     entities: [
       User,
       Conversation,
+      ChannelAdmin,
       Message,
       MessageRead,
       MessageReaction,
@@ -42,6 +44,7 @@ describe('Entity metadata', () => {
 
     expect(pk(MessageBookmark)).toEqual(['message_id', 'user_id']);
     expect(pk(UserBlock)).toEqual(['blocker_id', 'blocked_id']);
+    expect(pk(ChannelAdmin)).toEqual(['conversation_id', 'user_id']);
     expect(pk(RefreshToken)).toEqual(['id']);
     expect(pk(UserReport)).toEqual(['id']);
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { isChannelAdmin } from "@/lib/channel-roles";
 import { useAuthStore } from "@/stores/auth.store";
 import { useChatStore } from "@/stores/chat.store";
 import type { User } from "@/types/chat";
@@ -23,11 +24,15 @@ export function useChatParticipants() {
     );
   };
 
+  const isAdmin =
+    conversation?.type === "channel" && isChannelAdmin(conversation, me?.id);
+
   return {
     me,
     other: conversation?.user,
     conversation,
     isChannel: conversation?.type === "channel",
+    isChannelAdmin: isAdmin,
     findMember,
   };
 }

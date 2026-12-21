@@ -1,27 +1,36 @@
 "use client";
 
-import { LogOut, Pencil, Trash2, UserPlus } from "lucide-react";
+import { LogOut, MoreHorizontal, Pencil, Shield, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 
 import { ChannelIcon } from "@/components/chat/shared/ChannelIcon";
 import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { DetailsPanelHeader } from "./DetailsPanelHeader";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
 import {
   deleteChannel,
   leaveChannel,
+  removeChannelMember,
+  setChannelAdmin,
   updateChannel,
 } from "@/hooks/useChannelActions";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
+import { isChannelAdmin as isAdminOf } from "@/lib/channel-roles";
 import { getErrorMessage } from "@/lib/errors";
 import { useUiStore } from "@/stores/ui.store";
 
 const GENERAL_CHANNEL = "general";
 
 function AboutSection() {
-  const { conversation } = useChatParticipants();
+  const { conversation, isChannelAdmin } = useChatParticipants();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -108,15 +117,17 @@ function AboutSection() {
           />
           <h3 className="truncate text-xl">{conversation.name}</h3>
         </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={startEditing}
-          title="Edit channel"
-          aria-label="Edit channel"
-        >
-          <Pencil />
-        </Button>
+        {isChannelAdmin && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={startEditing}
+            title="Edit channel"
+            aria-label="Edit channel"
+          >
+            <Pencil />
+          </Button>
+        )}
       </div>
 
       <p className="mt-2 text-sm text-ink">
@@ -132,10 +143,29 @@ function AboutSection() {
 }
 
 function MembersSection() {
-  const { me, conversation } = useChatParticipants();
+  const { me, conversation, isChannelAdmin } = useChatParticipants();
   const setAddMembersOpen = useUiStore((state) => state.setAddMembersOpen);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   if (!conversation) return null;
+
+  const canAdd = !conversation.isPrivate || isChannelAdmin;
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
+
+    try {
+      await action();
+      setRemoving(null);
+    } catch (caught) {
+      setError(getErrorMessage(caught, "Something went wrong. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <section aria-labelledby="members-heading" className="border-t border-rule p-5">
@@ -143,42 +173,115 @@ function MembersSection() {
         <h3 id="members-heading" className="text-md">
           Members ({conversation.members.length})
         </h3>
-        <Button variant="outline" size="sm" onClick={() => setAddMembersOpen(true)}>
-          <UserPlus />
-          Add
-        </Button>
+        {canAdd && (
+          <Button variant="outline" size="sm" onClick={() => setAddMembersOpen(true)}>
+            <UserPlus />
+            Add
+          </Button>
+        )}
       </div>
 
-      <ul className="grid gap-2">
-        {conversation.members.map((member) => (
-          <li key={member.id} className="flex items-center gap-3">
-            <ChatAvatar
-              src={member.avatar}
-              alt={member.name}
+      {removing && (
+        <div role="alertdialog" className="mb-3 grid gap-2 rounded-input border border-rule-2 p-3">
+          <p className="text-sm text-ink">
+            Remove {removing.name} from #{conversation.name}?
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" autoFocus onClick={() => setRemoving(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
               size="sm"
-              online={member.online}
-              surface="paper"
-            />
-            <span className="min-w-0 flex-1 truncate text-sm text-ink">
-              {member.name}
-              {member.id === me?.id && <span className="text-muted"> (you)</span>}
-            </span>
-          </li>
-        ))}
+              disabled={busy}
+              onClick={() =>
+                void run(() => removeChannelMember(conversation.id, removing.id))
+              }
+            >
+              Remove
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <FormError message={error} />
+
+      <ul className="grid gap-2">
+        {conversation.members.map((member) => {
+          const isMemberAdmin = isAdminOf(conversation, member.id);
+          const isMe = member.id === me?.id;
+
+          return (
+            <li key={member.id} className="flex items-center gap-3">
+              <ChatAvatar
+                src={member.avatar}
+                alt={member.name}
+                size="sm"
+                online={member.online}
+                surface="paper"
+              />
+              <span className="min-w-0 flex-1 truncate text-sm text-ink">
+                {member.name}
+                {isMe && <span className="text-muted"> (you)</span>}
+              </span>
+
+              {isMemberAdmin && (
+                <span className="flex items-center gap-1 text-xs text-muted">
+                  <Shield className="size-3.5" />
+                  Admin
+                </span>
+              )}
+
+              {isChannelAdmin && !isMe && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title={`Manage ${member.name}`}
+                      aria-label={`Manage ${member.name}`}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem
+                      className="cursor-pointer"
+                      onSelect={() =>
+                        void run(() =>
+                          setChannelAdmin(conversation.id, member.id, !isMemberAdmin),
+                        )
+                      }
+                    >
+                      <Shield />
+                      {isMemberAdmin ? "Remove admin" : "Make admin"}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="cursor-pointer text-error"
+                      onSelect={() => setRemoving({ id: member.id, name: member.name })}
+                    >
+                      <Trash2 />
+                      Remove from channel
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
 }
 
 function ChannelActions() {
-  const { me, conversation } = useChatParticipants();
+  const { conversation, isChannelAdmin } = useChatParticipants();
   const [confirming, setConfirming] = useState<"leave" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   if (!conversation || conversation.name === GENERAL_CHANNEL) return null;
-
-  const canDelete = conversation.createdById === me?.id;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -227,7 +330,7 @@ function ChannelActions() {
             <LogOut />
             Leave channel
           </Button>
-          {canDelete && (
+          {isChannelAdmin && (
             <Button variant="outline" onClick={() => setConfirming("delete")}>
               <Trash2 />
               Delete channel

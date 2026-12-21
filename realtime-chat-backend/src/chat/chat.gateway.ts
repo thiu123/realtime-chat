@@ -262,8 +262,20 @@ export class ChatGateway
     }
 
     try {
+      const target = await this.messagesService.findOne(payload?.messageId);
+      const conversation = await this.conversationsService.findByIdForUser(
+        target.conversationId,
+        senderId,
+      );
+      if (!conversation) {
+        return {
+          status: 'error',
+          message: 'Không có quyền sửa tin ở cuộc trò chuyện này',
+        };
+      }
+
       const message = await this.messagesService.update(
-        payload.messageId,
+        target.id,
         senderId,
         payload.content,
       );
@@ -288,9 +300,26 @@ export class ChatGateway
     }
 
     try {
-      const { conversationId } = await this.messagesService.remove(
-        payload.messageId,
+      const target = await this.messagesService.findOne(payload?.messageId);
+      const conversation = await this.conversationsService.findByIdForUser(
+        target.conversationId,
         senderId,
+      );
+      if (!conversation) {
+        return {
+          status: 'error',
+          message: 'Không có quyền xoá tin ở cuộc trò chuyện này',
+        };
+      }
+
+      const asModerator = await this.conversationsService.canModerate(
+        conversation,
+        senderId,
+      );
+      const { conversationId } = await this.messagesService.remove(
+        target.id,
+        senderId,
+        asModerator,
       );
 
       this.server.to(conversationId).emit('messageDeleted', {

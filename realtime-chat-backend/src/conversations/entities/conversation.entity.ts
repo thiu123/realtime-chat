@@ -101,4 +101,7 @@ export class Conversation {
 
   // Không phải cột DB: ConversationsService tính rồi gắn vào.
   unreadCount?: number;
+
+  // Không phải cột DB: id các quản trị viên (bảng channel_admins), chỉ có ở channel. Chủ channel là createdById.
+  adminIds?: string[];
 }

@@ -62,7 +62,7 @@ export function MessageActions({ message }: { message: Message }) {
       console.error("Không copy được tin nhắn:", error);
     }
   };
-  const { me, findMember } = useChatParticipants();
+  const { me, findMember, isChannelAdmin } = useChatParticipants();
   const setEditingMessageId = useChatStore(
     (state) => state.setEditingMessageId,
   );
@@ -73,6 +73,7 @@ export function MessageActions({ message }: { message: Message }) {
   const openReport = useUiStore((state) => state.openReport);
 
   const isMine = message.senderId === me?.id;
+  const canDelete = isMine || isChannelAdmin;
   const canEdit = isMine && !message.imageUrl && Boolean(message.content);
   const isPinned = Boolean(message.pinnedAt);
   const senderName = findMember(message.senderId).name;
@@ -252,11 +253,11 @@ export function MessageActions({ message }: { message: Message }) {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {isMine && (
+          {canDelete && (
             <>
               <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-rule" />
 
-              {canEdit && (
+              {isMine && canEdit && (
                 <Button
                   variant="ghost"
                   size="icon-sm"

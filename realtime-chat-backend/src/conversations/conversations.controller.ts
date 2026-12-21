@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 
@@ -81,6 +82,33 @@ export class ConversationsController {
     @CurrentUser() user: User,
   ) {
     return this.conversationsService.addMembers(user.id, id, dto);
+  }
+
+  @Delete(':id/members/:userId')
+  removeMember(
+    @Param('id') id: string,
+    @Param('userId') targetId: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.conversationsService.removeMember(user.id, id, targetId);
+  }
+
+  @Put(':id/admins/:userId')
+  addAdmin(
+    @Param('id') id: string,
+    @Param('userId') targetId: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.conversationsService.setAdmin(user.id, id, targetId, true);
+  }
+
+  @Delete(':id/admins/:userId')
+  removeAdmin(
+    @Param('id') id: string,
+    @Param('userId') targetId: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.conversationsService.setAdmin(user.id, id, targetId, false);
   }
 
   @Delete(':id')

@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import { Message, MessageType } from './entities/message.entity';
 import { MessagesService } from './messages.service';
@@ -24,6 +24,7 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
     findOne: jest.fn(),
     count: jest.fn(),
     update: jest.fn(),
+    delete: jest.fn(),
   };
   const readRepository = {
     create: jest.fn((value: unknown) => value),
@@ -419,6 +420,35 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
 
       expect(result.messageIds).toEqual([]);
       expect(readRepository.delete).not.toHaveBeenCalled();
+    });
+  });
+  describe('remove', () => {
+    beforeEach(() => {
+      messageRepository.findOne.mockResolvedValue({
+        id: MESSAGE_ID,
+        conversationId: CONVERSATION_ID,
+        senderId: OTHER,
+      });
+    });
+
+    it('xoá tin của người khác thì 403', async () => {
+      await expect(service.remove(MESSAGE_ID, ME)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(messageRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it('chủ / quản trị viên channel xoá được tin của người khác', async () => {
+      const result = await service.remove(MESSAGE_ID, ME, true);
+
+      expect(messageRepository.delete).toHaveBeenCalledWith(MESSAGE_ID);
+      expect(result.conversationId).toBe(CONVERSATION_ID);
+    });
+
+    it('xoá tin của chính mình', async () => {
+      await service.remove(MESSAGE_ID, OTHER);
+
+      expect(messageRepository.delete).toHaveBeenCalledWith(MESSAGE_ID);
     });
   });
 });

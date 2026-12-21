@@ -62,6 +62,7 @@ export interface ApiConversation {
   description?: string | null;
   isPrivate?: boolean;
   createdById?: string | null;
+  adminIds?: string[];
   participants: ApiUser[];
   lastMessage?: ApiMessage | null;
   lastMessageAt?: string | null;
