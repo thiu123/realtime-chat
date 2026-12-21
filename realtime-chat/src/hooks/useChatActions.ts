@@ -24,7 +24,8 @@ export const pinMessage = (messageId: string, pinned: boolean) =>
 export const markMessageUnread = (messageId: string) =>
   chatSocket.markAsUnread({ messageId });
 
-export interface MessageAttachment {
+export interface MessageExtras {
+  replyToId?: string;
   imageUrl?: string;
   fileUrl?: string;
   fileName?: string;
@@ -42,7 +43,7 @@ export function useChatActions() {
     async (
       content: string,
       type: MessageType = "text",
-      attachment: MessageAttachment = {},
+      extras: MessageExtras = {},
     ) => {
       if (!activeConversationId) return;
 
@@ -50,7 +51,7 @@ export function useChatActions() {
         conversationId: activeConversationId,
         content,
         type,
-        ...attachment,
+        ...extras,
       });
     },
     [activeConversationId],

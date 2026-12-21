@@ -69,6 +69,13 @@ export class Message {
   @Column({ name: 'pinned_by_id', type: 'varchar', length: 36, nullable: true })
   pinnedById!: string | null;
 
+  // Cố ý không có khoá ngoại: tin gốc bị xoá thì tin trả lời vẫn giữ, client hiện "đã bị xoá".
+  @Column({ name: 'reply_to_id', type: 'varchar', length: 36, nullable: true })
+  replyToId!: string | null;
+
+  // Không phải cột: MessagesService.attachReplyTo gắn bản xem trước của tin gốc (null nếu tin gốc đã bị xoá).
+  replyTo?: Message | null;
+
   @OneToMany(() => MessageRead, (read) => read.message)
   reads?: Relation<MessageRead[]>;
 

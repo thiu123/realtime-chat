@@ -11,6 +11,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Reply,
   SmilePlus,
   Trash2,
 } from "lucide-react";
@@ -65,6 +66,7 @@ export function MessageActions({ message }: { message: Message }) {
   const setEditingMessageId = useChatStore(
     (state) => state.setEditingMessageId,
   );
+  const setReplyingTo = useChatStore((state) => state.setReplyingTo);
   const conversationId = useChatStore((state) => state.activeConversationId);
   const isSaved = useSavedStore(selectIsSaved(message.id));
   const showNotice = useUiStore((state) => state.showNotice);
@@ -142,6 +144,17 @@ export function MessageActions({ message }: { message: Message }) {
               <SmilePlus />
             </Button>
           </ReactionPicker>
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="Reply"
+            aria-label="Reply"
+            onClick={() => setReplyingTo(message)}
+            className="[@media(pointer:coarse)]:size-11"
+          >
+            <Reply />
+          </Button>
 
           {message.content && (
             <Button

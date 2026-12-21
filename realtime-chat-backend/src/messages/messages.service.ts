@@ -55,6 +55,19 @@ const SEARCH_RESULT_FIELDS = {
 
 const MAX_REACTION_KINDS_PER_MESSAGE = 20;
 
+// Tin được trích dẫn chỉ cần vài field, không kéo imageUrl (tin cũ lưu base64 rất nặng).
+const REPLY_PREVIEW_FIELDS = {
+  id: true,
+  conversationId: true,
+  senderId: true,
+  type: true,
+  content: true,
+  fileName: true,
+  sender: { id: true, name: true },
+} as const;
+
+const MAX_REPLY_PREVIEW_LENGTH = 200;
+
 // id từ WebSocket không qua ValidationPipe: id undefined làm TypeORM bỏ điều kiện where và trả dòng đầu tiên của bảng, nên phải kiểm tra isUUID.
 @Injectable()
 export class MessagesService {
@@ -69,11 +82,16 @@ export class MessagesService {
 
   async create(senderId: string, createMessageDto: CreateMessageDto) {
     const attachment = this.validateContent(createMessageDto);
+    const replyToId = await this.validateReplyTarget(
+      createMessageDto.conversationId,
+      createMessageDto.replyToId,
+    );
 
     const message = await this.messageRepository.save(
       this.messageRepository.create({
         conversationId: createMessageDto.conversationId,
         senderId,
+        replyToId,
         ...attachment,
       }),
     );
@@ -83,6 +101,58 @@ export class MessagesService {
     );
 
     return this.findOne(message.id);
+  }
+
+  // Tin gốc phải nằm cùng cuộc trò chuyện, không thì người ngoài đọc được tin của đoạn chat khác qua bản trích dẫn.
+  private async validateReplyTarget(
+    conversationId: string,
+    replyToId?: string | null,
+  ) {
+    if (replyToId === undefined || replyToId === null) return null;
+
+    const target = isUUID(replyToId)
+      ? await this.messageRepository.findOne({
+          where: { id: replyToId, conversationId },
+          select: { id: true },
+        })
+      : null;
+
+    if (!target) {
+      throw new BadRequestException('Tin nhắn được trả lời không tồn tại');
+    }
+
+    return target.id;
+  }
+
+  private async attachReplyTo(messages: Message[]) {
+    const replyToIds = [
+      ...new Set(
+        messages
+          .map((message) => message.replyToId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (replyToIds.length === 0) return messages;
+
+    const originals = await this.messageRepository.find({
+      where: { id: In(replyToIds) },
+      select: REPLY_PREVIEW_FIELDS,
+      relations: { sender: true },
+    });
+    const originalById = new Map(
+      originals.map((original) => {
+        original.content = original.content.slice(0, MAX_REPLY_PREVIEW_LENGTH);
+        return [original.id, original];
+      }),
+    );
+
+    for (const message of messages) {
+      if (message.replyToId) {
+        message.replyTo = originalById.get(message.replyToId) ?? null;
+      }
+    }
+
+    return messages;
   }
 
   private validateContent(dto: CreateMessageDto) {
@@ -191,7 +261,7 @@ export class MessagesService {
 
     const hasMore = rows.length > limit;
 
-    const messages = rows.slice(0, limit).reverse();
+    const messages = await this.attachReplyTo(rows.slice(0, limit).reverse());
 
     return { messages, hasMore };
   }
@@ -207,6 +277,8 @@ export class MessagesService {
     if (!message) {
       throw new NotFoundException('Không tìm thấy tin nhắn');
     }
+
+    await this.attachReplyTo([message]);
 
     return message;
   }
@@ -253,16 +325,18 @@ export class MessagesService {
     });
   }
 
-  findPinned(conversationId: string) {
+  async findPinned(conversationId: string) {
     if (!isUUID(conversationId)) {
-      return Promise.resolve([] as Message[]);
+      return [] as Message[];
     }
 
-    return this.messageRepository.find({
+    const messages = await this.messageRepository.find({
       where: { conversationId, pinnedAt: Not(IsNull()) },
       relations: WITH_SENDER_READS_AND_REACTIONS,
       order: { pinnedAt: 'DESC', id: 'DESC' },
     });
+
+    return this.attachReplyTo(messages);
   }
 
   // Ghim tin đã ghim (hoặc bỏ ghim tin chưa ghim) thì không đổi gì để bấm hai lần không sinh lỗi.

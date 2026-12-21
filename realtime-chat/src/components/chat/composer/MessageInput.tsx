@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageIcon, Paperclip, Send } from "lucide-react";
+import { CornerUpLeft, ImageIcon, Paperclip, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { EmojiPickerButton } from "@/components/chat/shared/EmojiPickerButton";
@@ -12,6 +12,7 @@ import { useChatActions } from "@/hooks/useChatActions";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { unblockUser } from "@/hooks/useModerationActions";
 import { useTypingNotifier } from "@/hooks/useTypingNotifier";
+import { getSnippetText } from "@/lib/chat-mappers";
 import { getErrorMessage } from "@/lib/errors";
 import {
   IMAGE_ACCEPT,
@@ -71,7 +72,7 @@ function BlockedNotice() {
 }
 
 export function MessageInput() {
-  const { me, other, conversation } = useChatParticipants();
+  const { me, other, conversation, findMember } = useChatParticipants();
   const { sendMessage, setTyping } = useChatActions();
   const recipientName = other
     ? other.name
@@ -90,6 +91,10 @@ export function MessageInput() {
   const setEditingMessageId = useChatStore(
     (state) => state.setEditingMessageId,
   );
+
+  const replyingTo = useChatStore((state) => state.replyingTo);
+  const setReplyingTo = useChatStore((state) => state.setReplyingTo);
+  const replyingToId = replyingTo?.id;
 
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [pendingUpload, setPendingUpload] = useState<PendingUpload | null>(null);
@@ -115,6 +120,10 @@ export function MessageInput() {
     wasEditingRef.current = isEditing;
   }, [isEditing]);
 
+  useEffect(() => {
+    if (replyingToId) textareaRef.current?.focus();
+  }, [replyingToId]);
+
   const canSend = Boolean((text.trim() || attachment) && !pendingUpload);
 
   const handleSend = async () => {
@@ -122,23 +131,30 @@ export function MessageInput() {
 
     const content = text.trim();
     const sending = attachment;
+    const replyTo = replyingTo;
+    const replyToId = replyTo?.id;
 
     setText("");
     setAttachment(null);
+    setReplyingTo(null);
     setError("");
     stopTyping();
 
     try {
       if (sending?.kind === "image") {
-        await sendMessage(content, "image", { imageUrl: sending.url });
+        await sendMessage(content, "image", {
+          replyToId,
+          imageUrl: sending.url,
+        });
       } else if (sending) {
         await sendMessage(content, "file", {
+          replyToId,
           fileUrl: sending.url,
           fileName: sending.name,
           fileSize: sending.size,
         });
       } else {
-        await sendMessage(content, "text");
+        await sendMessage(content, "text", { replyToId });
       }
     } catch (caught) {
       // Chỉ trả chữ lại nếu người dùng chưa gõ gì mới, không thì đè lên chữ của họ.
@@ -146,6 +162,7 @@ export function MessageInput() {
         setDraft(conversationId, content);
       }
       setAttachment((current) => current ?? sending);
+      if (!useChatStore.getState().replyingTo) setReplyingTo(replyTo);
       setError(
         caught instanceof Error ? caught.message : "Couldn’t send your message.",
       );
@@ -174,6 +191,12 @@ export function MessageInput() {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void handleSend();
+      return;
+    }
+
+    if (event.key === "Escape" && replyingTo) {
+      event.preventDefault();
+      setReplyingTo(null);
       return;
     }
 
@@ -243,6 +266,29 @@ export function MessageInput() {
   return (
     <div className="shrink-0 px-5 pt-1 pb-3">
       <div className="rounded-card border border-rule-2 bg-cotton transition-colors duration-[var(--dur-micro)] focus-within:border-muted has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus">
+        {replyingTo && (
+          <div className="flex items-center gap-2 border-b border-rule py-1.5 pr-1.5 pl-3 text-sm">
+            <CornerUpLeft aria-hidden="true" className="size-4 shrink-0 text-muted" />
+            <p className="min-w-0 flex-1 truncate text-muted">
+              Replying to{" "}
+              <span className="font-semibold text-ink">
+                {findMember(replyingTo.senderId).name}
+              </span>
+              : {getSnippetText(replyingTo)}
+            </p>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="Cancel reply"
+              aria-label="Cancel reply"
+              onClick={() => setReplyingTo(null)}
+              className="[@media(pointer:coarse)]:size-11"
+            >
+              <X />
+            </Button>
+          </div>
+        )}
+
         {pendingUpload ? (
           <FileAttachmentPreview
             name={pendingUpload.name}

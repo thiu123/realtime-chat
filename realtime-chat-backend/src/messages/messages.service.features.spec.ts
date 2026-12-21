@@ -167,6 +167,96 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
     });
   });
 
+  describe('trả lời tin nhắn (replyToId)', () => {
+    const ORIGINAL_ID = '33333333-3333-4333-8333-333333333333';
+
+    it('không có replyToId thì lưu replyToId = null và không tra tin gốc', async () => {
+      await service.create(ME, {
+        conversationId: CONVERSATION_ID,
+        content: 'xin chào',
+      });
+
+      expect(messageRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ replyToId: null }),
+      );
+      expect(messageRepository.findOne).toHaveBeenCalledTimes(1);
+    });
+
+    it('tin gốc nằm cùng cuộc trò chuyện thì lưu replyToId', async () => {
+      messageRepository.findOne
+        .mockResolvedValueOnce({ id: ORIGINAL_ID })
+        .mockResolvedValue({ id: MESSAGE_ID });
+
+      await service.create(ME, {
+        conversationId: CONVERSATION_ID,
+        content: 'ok nhé',
+        replyToId: ORIGINAL_ID,
+      });
+
+      expect(messageRepository.findOne).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          where: { id: ORIGINAL_ID, conversationId: CONVERSATION_ID },
+        }),
+      );
+      expect(messageRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ replyToId: ORIGINAL_ID }),
+      );
+    });
+
+    it('tin gốc không có trong cuộc trò chuyện này thì từ chối, không lưu', async () => {
+      messageRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.create(ME, {
+          conversationId: CONVERSATION_ID,
+          content: 'ok nhé',
+          replyToId: ORIGINAL_ID,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(messageRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('replyToId không phải UUID (payload WebSocket) thì từ chối mà không đụng database', async () => {
+      await expect(
+        service.create(ME, {
+          conversationId: CONVERSATION_ID,
+          content: 'ok nhé',
+          replyToId: 'abc',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(messageRepository.findOne).not.toHaveBeenCalled();
+    });
+
+    it('findOne gắn bản xem trước của tin gốc, cắt ngắn nội dung', async () => {
+      messageRepository.findOne.mockResolvedValue({
+        id: MESSAGE_ID,
+        replyToId: ORIGINAL_ID,
+      });
+      messageRepository.find.mockResolvedValue([
+        { id: ORIGINAL_ID, content: 'a'.repeat(500) },
+      ]);
+
+      const message = await service.findOne(MESSAGE_ID);
+
+      expect(message.replyTo?.id).toBe(ORIGINAL_ID);
+      expect(message.replyTo?.content).toHaveLength(200);
+    });
+
+    it('tin gốc đã bị xoá thì replyTo = null nhưng replyToId vẫn còn', async () => {
+      messageRepository.findOne.mockResolvedValue({
+        id: MESSAGE_ID,
+        replyToId: ORIGINAL_ID,
+      });
+      messageRepository.find.mockResolvedValue([]);
+
+      const message = await service.findOne(MESSAGE_ID);
+
+      expect(message.replyTo).toBeNull();
+      expect(message.replyToId).toBe(ORIGINAL_ID);
+    });
+  });
+
   describe('search', () => {
     it('không có cuộc trò chuyện nào hoặc từ khoá rỗng thì trả rỗng, không truy vấn', async () => {
       await expect(service.search([], 'abc')).resolves.toEqual([]);

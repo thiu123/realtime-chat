@@ -8,6 +8,7 @@ import { FileAttachmentCard } from "@/components/chat/attachments/FileAttachment
 import { MessageActions } from "./MessageActions";
 import { MessageEditor } from "./MessageEditor";
 import { ReactionBar } from "./ReactionBar";
+import { ReplyQuote } from "./ReplyQuote";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { formatMessage } from "@/lib/format-message";
 import { cn } from "@/lib/utils";
@@ -115,6 +116,8 @@ export function MessageRow({ item }: { item: MessageListItem }) {
                 )}
               </p>
             )}
+
+            {message.replyToId && <ReplyQuote message={message} />}
 
             {message.content && (
               <div

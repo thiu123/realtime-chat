@@ -31,6 +31,7 @@ interface ChatState {
   // Kèm conversationId để khi đổi đoạn chat, dòng "đang gõ" của đoạn cũ tự mất.
   typing: { conversationId: string; userName: string } | null;
   editingMessageId: string | null;
+  replyingTo: Message | null;
   drafts: Record<string, string>;
   pinnedMessages: MessageSnippet[];
   jumpTarget: { conversationId: string; messageId: string } | null;
@@ -61,6 +62,7 @@ interface ChatActions {
   setOlderStatus: (status: { loading: boolean; error: boolean }) => void;
   setTyping: (typing: ChatState["typing"]) => void;
   setEditingMessageId: (messageId: string | null) => void;
+  setReplyingTo: (message: Message | null) => void;
   setDraft: (conversationId: string, text: string) => void;
   addMessage: (message: Message) => void;
   applyMessageUpdate: (message: ApiMessage) => void;
@@ -116,6 +118,7 @@ const initialState: ChatState = {
   olderError: false,
   typing: null,
   editingMessageId: null,
+  replyingTo: null,
   drafts: {},
   pinnedMessages: [],
   jumpTarget: null,
@@ -134,6 +137,7 @@ const ACTIVE_CHAT_RESET = {
   loadingOlder: false,
   olderError: false,
   editingMessageId: null,
+  replyingTo: null,
   pinnedMessages: [] as MessageSnippet[],
   highlightedMessageId: null,
   unreadHoldId: null,
@@ -314,6 +318,8 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
   setEditingMessageId: (messageId) => set({ editingMessageId: messageId }),
 
+  setReplyingTo: (message) => set({ replyingTo: message }),
+
   setDraft: (conversationId, text) =>
     set((state) => {
       const drafts = { ...state.drafts };
@@ -369,7 +375,14 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
   removeMessage: (messageId) =>
     set((state) => ({
-      messages: state.messages.filter((message) => message.id !== messageId),
+      messages: state.messages
+        .filter((message) => message.id !== messageId)
+        .map((message) =>
+          message.replyToId === messageId
+            ? { ...message, replyTo: undefined }
+            : message,
+        ),
+      replyingTo: state.replyingTo?.id === messageId ? null : state.replyingTo,
       pinnedMessages: state.pinnedMessages.filter(
         (message) => message.id !== messageId,
       ),

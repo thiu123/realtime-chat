@@ -22,6 +22,10 @@ export class CreateMessageDto {
   type?: MessageType;
 
   @IsOptional()
+  @IsUUID('all', { message: 'replyToId không hợp lệ' })
+  replyToId?: string;
+
+  @IsOptional()
   @IsString()
   imageUrl?: string;
 

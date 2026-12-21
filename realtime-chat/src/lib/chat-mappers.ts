@@ -95,6 +95,8 @@ export const toUIMessage = (message: ApiMessage): Message => {
     fileName: message.fileName ?? undefined,
     fileSize: message.fileSize ?? undefined,
     pinnedAt: message.pinnedAt ?? undefined,
+    replyToId: message.replyToId ?? undefined,
+    replyTo: message.replyTo ? toMessageSnippet(message.replyTo) : undefined,
     readBy,
     // Người gửi luôn nằm trong readBy nên >1 nghĩa là người kia đã đọc.
     read: readBy.length > 1,
@@ -129,7 +131,9 @@ export const toSavedItem = (bookmark: ApiBookmark): SavedItem => ({
   message: toMessageSnippet(bookmark.message),
 });
 
-export const getSnippetText = (snippet: MessageSnippet): string => {
+export const getSnippetText = (
+  snippet: Pick<MessageSnippet, "type" | "fileName"> & { content?: string },
+): string => {
   if (snippet.content) return snippet.content;
   if (snippet.type === "image") return "Photo";
   if (snippet.type === "file") {

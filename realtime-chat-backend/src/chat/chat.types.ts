@@ -11,6 +11,7 @@ export interface SendMessagePayload {
   conversationId: string;
   content?: string;
   type?: MessageType;
+  replyToId?: string;
   imageUrl?: string;
   fileUrl?: string;
   fileName?: string;

@@ -31,6 +31,7 @@ export function layoutMessages(
 
     const compact =
       previous !== undefined &&
+      !message.replyToId &&
       previous.senderId === message.senderId &&
       differenceInMinutes(date, new Date(previous.timestamp)) <
         GROUP_GAP_MINUTES;
