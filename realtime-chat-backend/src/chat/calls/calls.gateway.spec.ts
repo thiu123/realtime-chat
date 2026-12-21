@@ -1,8 +1,8 @@
-import { ConversationType } from '../conversations/entities/conversation.entity';
+import { ConversationType } from '../../conversations/entities/conversation.entity';
+import { CallsGateway } from './calls.gateway';
 import { CallsService } from './calls.service';
-import { ChatGateway } from './chat.gateway';
-import type { ChatSocket } from './chat.types';
-import { PresenceService } from './presence.service';
+import type { ChatSocket } from '../chat.types';
+import { PresenceService } from '../presence.service';
 
 // @nestjs/typeorm chỉ có bản ESM nên jest không đọc được; thay decorator InjectRepository bằng hàm rỗng.
 jest.mock('@nestjs/typeorm', () => ({
@@ -19,8 +19,8 @@ interface Emitted {
   payload: unknown;
 }
 
-describe('ChatGateway: cuộc gọi', () => {
-  let gateway: ChatGateway;
+describe('CallsGateway', () => {
+  let gateway: CallsGateway;
   let callsService: CallsService;
   let presenceService: PresenceService;
   let emitted: Emitted[];
@@ -84,16 +84,13 @@ describe('ChatGateway: cuộc gọi', () => {
     );
     moderationService.isBlockedBetween.mockResolvedValue(false);
 
-    gateway = new ChatGateway(
-      {} as never,
-      conversationsService as never,
-      {} as never,
-      presenceService,
-      {} as never,
-      moderationService as never,
-      {} as never,
+    gateway = new CallsGateway(
       callsService,
+      conversationsService as never,
+      moderationService as never,
+      presenceService,
     );
+    gateway.onModuleInit();
     gateway.server = {
       to: (target: unknown) => recorder(target),
       emit: (event: string, payload: unknown) => {
@@ -344,7 +341,7 @@ describe('ChatGateway: cuộc gọi', () => {
     it('người gọi đóng tab thì báo disconnected tới cả hai', async () => {
       const callId = await startRinging();
 
-      gateway.handleDisconnect(alice());
+      presenceService.removeSocket('alice-tab');
 
       expect(eventsNamed('callEnded')).toEqual([
         {
@@ -359,7 +356,7 @@ describe('ChatGateway: cuộc gọi', () => {
       presenceService.addSocket(ALICE, 'alice-tab-2');
       await startRinging();
 
-      gateway.handleDisconnect(fakeClient('alice-tab-2', ALICE));
+      presenceService.removeSocket('alice-tab-2');
 
       expect(eventsNamed('callEnded')).toHaveLength(0);
       expect(callsService.findByUser(ALICE)).toBeDefined();

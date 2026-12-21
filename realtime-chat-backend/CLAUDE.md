@@ -35,7 +35,8 @@ Mỗi tính năng là một thư mục gồm module, controller, service, `dto/`
   - Rate limit: `signup` và `login` gắn `ThrottlerGuard` (`@nestjs/throttler`), mỗi IP tối đa 10 lần/phút, vượt thì trả 429. Số liệu ở `auth.constants.ts`. Nếu deploy sau reverse proxy (nginx, Vercel…) thì phải bật `trust proxy`, không thì mọi người dùng chung một IP của proxy.
 - `users/`, `conversations/` (chat 1-1 và channel), `messages/`
 - `bookmarks/` (lưu tin để xem sau, riêng tư từng người), `moderation/` (chặn / báo cáo người dùng), `uploads/` (tải tệp lên đĩa và phát lại; không có service/entity)
-- `chat/` — `ChatGateway` (Socket.IO), `PresenceService` (ai đang online), `CallsService` (cuộc gọi đang diễn ra, trong RAM), `ws-auth.service.ts` (xác thực socket), `chat.types.ts` (kiểu payload)
+- `chat/` — `ChatGateway` (Socket.IO: kết nối, presence, tin nhắn), `PresenceService` (ai đang online; `onDisconnected` cho nơi khác biết socket vừa ngắt), `ws-auth.service.ts` (xác thực socket), `chat.types.ts` (kiểu payload), `chat.helpers.ts` (`getUserId`, `getUserRoom`, `unauthorized`, `toErrorResponse` dùng chung cho mọi gateway)
+  - `chat/calls/` — `CallsGateway` (bốn event `call*`, tự nghe `PresenceService.onDisconnected` để kết thúc cuộc gọi khi socket ngắt) và `CallsService` (cuộc gọi đang diễn ra, trong RAM). Gateway mới thì tạo thêm gateway riêng như vậy, không nhét vào `ChatGateway`; các gateway chung một server Socket.IO nên tên event vẫn là một không gian chung.
 
 **Quyền truy cập REST** (có test ở `src/auth/protected-routes.spec.ts`):
 - Mọi route của `users`, `conversations`, `messages` đều gắn `JwtAuthGuard` ở cấp class. Chỉ `auth/signup`, `auth/login`, `health` là mở.

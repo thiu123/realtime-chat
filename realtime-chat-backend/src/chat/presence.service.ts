@@ -5,12 +5,22 @@ export interface DisconnectResult {
   isOnline: boolean;
 }
 
+export type DisconnectListener = (
+  event: DisconnectResult & { socketId: string },
+) => void;
+
 // Lưu trong RAM: mất khi restart, chạy nhiều server thì phải chuyển sang Redis.
 @Injectable()
 export class PresenceService {
   private readonly userIdBySocket = new Map<string, string>();
 
   private readonly socketsByUser = new Map<string, Set<string>>();
+
+  private readonly disconnectListeners: DisconnectListener[] = [];
+
+  onDisconnected(listener: DisconnectListener) {
+    this.disconnectListeners.push(listener);
+  }
 
   addSocket(userId: string, socketId: string) {
     this.userIdBySocket.set(socketId, userId);
@@ -34,6 +44,10 @@ export class PresenceService {
     const isOnline = Boolean(sockets && sockets.size > 0);
     if (!isOnline) {
       this.socketsByUser.delete(userId);
+    }
+
+    for (const listener of this.disconnectListeners) {
+      listener({ socketId, userId, isOnline });
     }
 
     return { userId, isOnline };
