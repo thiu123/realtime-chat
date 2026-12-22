@@ -84,14 +84,18 @@ export class ConversationsService implements OnModuleInit {
         conversationId: In(conversations.map((c) => c.id)),
         senderId: Not(userId),
       },
-      relations: { reads: true },
+      relations: { reads: true, mentions: true },
     });
 
     for (const conversation of conversations) {
-      conversation.unreadCount = messagesFromOthers.filter(
+      const unread = messagesFromOthers.filter(
         (message) =>
           message.conversationId === conversation.id &&
           !message.isReadBy(userId),
+      );
+      conversation.unreadCount = unread.length;
+      conversation.unreadMentionCount = unread.filter((message) =>
+        message.isMentioning(userId),
       ).length;
     }
 

@@ -77,6 +77,12 @@ Quy ước:
 - Channel không hiện dấu Sent/Seen. Tin của người đã rời channel hiện tên "Former member".
 - Chỉ nhớ MỘT người đang gõ mỗi lúc (`chat.store.typing`), nên channel đông người gõ cùng lúc sẽ chỉ hiện người gõ gần nhất.
 
+## Mention (@)
+
+- Chỉ ở channel. Nội dung tin vẫn là chữ thường `@Tên`; server tự dò tên, client nhận `mentions: [{ userId }]` (`Message.mentionedUserIds`) và không gửi thêm gì. Quy tắc khớp tên ở `lib/mentions.ts` phải giống `messages/mentions.ts` bên backend.
+- Gợi ý: `ui.store.mention` giữ đoạn `@...` đang gõ, `hooks/useMentions.ts` + `composer/MentionList`. Ô sửa tin chưa có gợi ý, chưa có `@channel`.
+- `Conversation.unreadMentionCount` hiện badge `@N`; bị mention thì đoạn đã tắt thông báo VẪN kêu, báo và tính vào tiêu đề tab.
+
 ## Hợp đồng với backend (đừng phá)
 
 - Dữ liệu API là entity nguyên dạng của backend: id ở `id`, cột trống là `null`, `senderId` là chuỗi id, người đã đọc nằm ở `reads: [{ userId }]`. Việc đổi sang kiểu của UI (`readBy`, bỏ `null`...) nằm trong `lib/chat-mappers.ts`.
@@ -107,7 +113,7 @@ Quy ước:
 - Cuộn tới tin (`jumpToMessage`): chỉ ghi `jumpTarget` rồi đổi đoạn chat; `useJumpToMessage` (gắn ở `MessageList`, một nơi duy nhất) đợi tải xong, tải lùi tối đa 10 trang cũ để tìm, rồi `highlightedMessageId` làm nổi bật ~2,5 giây và cuộn tới `#message-<id>`. Không thấy thì báo `showNotice`. Dùng chung cho kết quả tìm kiếm, tin ghim, tin đã lưu.
 - Đã chặn người kia: `MessageInput` thay ô soạn bằng thanh "You blocked …" kèm nút Unblock. Chặn/bỏ chặn/báo cáo nằm ở `UserDetailPanel` (mục "Privacy and safety"); "Report message" ở menu "More" của tin; "Blocked users" và "Change password" ở `CurrentUserMenu`.
 - Các hộp thoại dùng chung (ghim, đã lưu, đã chặn, đổi mật khẩu, báo cáo) gắn một lần trong `ChatDialogs` (ở `app/page.tsx`), cờ mở/đóng ở `ui.store`. `ReportDialog` dùng `reportOpen` tách khỏi `reportTarget` để nội dung không trống đi giữa hiệu ứng đóng.
-- Tắt thông báo một đoạn chat: không âm thanh, không thông báo, không tính vào tiêu đề tab và badge Unreads; vẫn đếm chưa đọc (badge mờ ở dòng đó).
+- Tắt thông báo một đoạn chat: không âm thanh, không thông báo, không tính vào tiêu đề tab và badge Unreads (trừ khi mình được mention); vẫn đếm chưa đọc (badge mờ ở dòng đó).
 - Backend dùng MySQL, id là UUID dạng chuỗi.
 
 ## Thiết kế (theme Coral, từ Hallmark)

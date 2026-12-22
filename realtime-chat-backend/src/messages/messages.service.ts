@@ -18,14 +18,20 @@ import {
   Repository,
 } from 'typeorm';
 
+import {
+  Conversation,
+  ConversationType,
+} from '../conversations/entities/conversation.entity';
 import { CreateMessageDto } from './dto/create-message.dto';
 import {
   DEFAULT_MESSAGE_PAGE_SIZE,
   FindMessagesQueryDto,
 } from './dto/find-messages-query.dto';
+import { MessageMention } from './entities/message-mention.entity';
 import { MessageReaction } from './entities/message-reaction.entity';
 import { MessageRead } from './entities/message-read.entity';
 import { Message, MessageType } from './entities/message.entity';
+import { findMentionedUserIds } from './mentions';
 import { isValidReactionEmoji } from './reaction-emoji';
 import { MAX_UPLOAD_BYTES, isUploadUrl } from '../uploads/uploads.constants';
 
@@ -33,6 +39,7 @@ const WITH_SENDER_READS_AND_REACTIONS = {
   sender: true,
   reads: true,
   reactions: true,
+  mentions: true,
 } as const;
 
 const MAX_PINNED_PER_CONVERSATION = 50;
@@ -78,6 +85,10 @@ export class MessagesService {
     private readonly readRepository: Repository<MessageRead>,
     @InjectRepository(MessageReaction)
     private readonly reactionRepository: Repository<MessageReaction>,
+    @InjectRepository(MessageMention)
+    private readonly mentionRepository: Repository<MessageMention>,
+    @InjectRepository(Conversation)
+    private readonly conversationRepository: Repository<Conversation>,
   ) {}
 
   async create(senderId: string, createMessageDto: CreateMessageDto) {
@@ -99,6 +110,7 @@ export class MessagesService {
     await this.readRepository.save(
       this.readRepository.create({ messageId: message.id, userId: senderId }),
     );
+    await this.saveMentions(message);
 
     return this.findOne(message.id);
   }
@@ -122,6 +134,29 @@ export class MessagesService {
     }
 
     return target.id;
+  }
+
+  private async saveMentions(
+    message: Pick<Message, 'id' | 'conversationId' | 'senderId' | 'content'>,
+  ) {
+    if (!message.content?.includes('@')) return;
+
+    const conversation = await this.conversationRepository.findOne({
+      where: { id: message.conversationId },
+      relations: { participants: true },
+    });
+    if (conversation?.type !== ConversationType.CHANNEL) return;
+
+    const others = conversation.participants.filter(
+      (member) => member.id !== message.senderId,
+    );
+    const userIds = findMentionedUserIds(message.content, others);
+
+    await this.mentionRepository.save(
+      userIds.map((userId) =>
+        this.mentionRepository.create({ messageId: message.id, userId }),
+      ),
+    );
   }
 
   private async attachReplyTo(messages: Message[]) {
@@ -284,8 +319,15 @@ export class MessagesService {
   }
 
   async update(messageId: string, senderId: string, content: string) {
-    await this.assertOwnedMessage(messageId, senderId);
+    const message = await this.assertOwnedMessage(messageId, senderId);
     await this.messageRepository.update(messageId, { content });
+    await this.mentionRepository.delete({ messageId });
+    await this.saveMentions({
+      id: messageId,
+      conversationId: message.conversationId,
+      senderId,
+      content,
+    });
 
     return this.findOne(messageId);
   }
@@ -465,13 +507,19 @@ export class MessagesService {
           id: Not(LessThan(target.id)),
         },
       ],
-      relations: { reads: true },
-      select: { id: true, reads: { messageId: true, userId: true } },
+      relations: { reads: true, mentions: true },
+      select: {
+        id: true,
+        reads: { messageId: true, userId: true },
+        mentions: { messageId: true, userId: true },
+      },
     });
 
-    const messageIds = newerOrSame
-      .filter((message) => message.isReadBy(userId))
-      .map((message) => message.id);
+    const unread = newerOrSame.filter((message) => message.isReadBy(userId));
+    const messageIds = unread.map((message) => message.id);
+    const mentionCount = unread.filter((message) =>
+      message.isMentioning(userId),
+    ).length;
 
     if (messageIds.length > 0) {
       await this.readRepository.delete({
@@ -480,7 +528,11 @@ export class MessagesService {
       });
     }
 
-    return { conversationId: target.conversationId, messageIds };
+    return {
+      conversationId: target.conversationId,
+      messageIds,
+      mentionCount,
+    };
   }
 
   private async findExistingMessage(messageId: string) {

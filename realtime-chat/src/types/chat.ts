@@ -31,6 +31,7 @@ export interface Message {
   readBy: string[];
   read: boolean;
   reactions: MessageReaction[];
+  mentionedUserIds: string[];
 }
 
 export interface MessageSnippet {
@@ -68,6 +69,7 @@ export interface Conversation {
   lastMessage: string;
   timestamp: string;
   unreadCount: number;
+  unreadMentionCount: number;
 }
 
 export interface MessageListItem {

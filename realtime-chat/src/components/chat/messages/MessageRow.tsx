@@ -54,6 +54,7 @@ export function MessageRow({ item }: { item: MessageListItem }) {
 
   const emojiOnly = message.content ? isOnlyEmoji(message.content) : false;
   const time = formatSentTime(message.timestamp);
+  const mentionsMe = message.mentionedUserIds.includes(me.id);
 
   return (
     // `id` để useJumpToMessage tìm đúng dòng khi cần cuộn tới.
@@ -62,6 +63,7 @@ export function MessageRow({ item }: { item: MessageListItem }) {
       className={cn(
         "group relative flex gap-3 px-5 py-0.5 hover:bg-row-hover focus-within:bg-row-hover",
         !compact && "mt-3 pt-1",
+        mentionsMe && "bg-accent/10 hover:bg-accent/10",
         isEditing && "bg-row-hover",
         isHighlighted && "bg-accent/20 hover:bg-accent/20",
       )}
@@ -126,7 +128,10 @@ export function MessageRow({ item }: { item: MessageListItem }) {
                   emojiOnly ? "text-3xl leading-tight" : "text-md leading-normal",
                 )}
               >
-                {formatMessage(message.content)}
+                {formatMessage(
+                  message.content,
+                  message.mentionedUserIds.map((id) => findMember(id).name),
+                )}
               </div>
             )}
 

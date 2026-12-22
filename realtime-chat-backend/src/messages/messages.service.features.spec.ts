@@ -42,6 +42,8 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
       messageRepository as never,
       readRepository as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
   });
 
@@ -397,6 +399,7 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
       expect(result).toEqual({
         conversationId: CONVERSATION_ID,
         messageIds: ['m1', 'm3'],
+        mentionCount: 0,
       });
       expect(readRepository.delete).toHaveBeenCalledTimes(1);
       const criteria = (

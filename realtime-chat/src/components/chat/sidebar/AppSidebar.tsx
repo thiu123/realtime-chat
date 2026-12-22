@@ -102,7 +102,9 @@ export function AppSidebar() {
   );
   const unreadCount = conversations.filter(
     (conversation) =>
-      conversation.unreadCount > 0 && !mutedConversations[conversation.id],
+      conversation.unreadCount > 0 &&
+      (!mutedConversations[conversation.id] ||
+        conversation.unreadMentionCount > 0),
   ).length;
 
   const filteredEmptyMessage =

@@ -3,6 +3,7 @@ import { create } from "zustand";
 import {
   formatTime,
   getConversationPreview,
+  toMentionedUserIds,
   toMessageSnippet,
 } from "@/lib/chat-mappers";
 import type { ApiMessage, ApiUser } from "@/types/api";
@@ -95,6 +96,7 @@ interface ChatActions {
     messageIds: string[],
     userId: string,
     isMe: boolean,
+    mentionCount: number,
   ) => void;
   setUnreadHoldId: (conversationId: string | null) => void;
   markConversationRead: (conversationId: string) => void;
@@ -176,7 +178,7 @@ const withOnline = (
 const clearUnread = (conversations: Conversation[], conversationId: string) =>
   conversations.map((conversation) =>
     conversation.id === conversationId
-      ? { ...conversation, unreadCount: 0 }
+      ? { ...conversation, unreadCount: 0, unreadMentionCount: 0 }
       : conversation,
   );
 
@@ -239,7 +241,11 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       return {
         conversations: state.conversations.map((item) =>
           item.id === conversation.id
-            ? { ...incoming, unreadCount: existing.unreadCount }
+            ? {
+                ...incoming,
+                unreadCount: existing.unreadCount,
+                unreadMentionCount: existing.unreadMentionCount,
+              }
             : item,
         ),
       };
@@ -349,6 +355,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
           ? {
               ...message,
               content: updated.content,
+              mentionedUserIds: toMentionedUserIds(updated),
               pinnedAt: updated.pinnedAt ?? undefined,
             }
           : message,
@@ -429,11 +436,15 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
         (message.conversationId !== state.activeConversationId ||
           !isLookingAtApp);
 
+      const mentionsMe = toMentionedUserIds(message).includes(currentUserId);
+
       const updated: Conversation = {
         ...target,
         lastMessage: getConversationPreview(message),
         timestamp: formatTime(message.createdAt),
         unreadCount: target.unreadCount + (isUnread ? 1 : 0),
+        unreadMentionCount:
+          target.unreadMentionCount + (isUnread && mentionsMe ? 1 : 0),
       };
 
       return {
@@ -458,7 +469,13 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       }),
     })),
 
-  markMessagesUnread: (conversationId, messageIds, userId, isMe) =>
+  markMessagesUnread: (
+    conversationId,
+    messageIds,
+    userId,
+    isMe,
+    mentionCount,
+  ) =>
     set((state) => ({
       messages: state.messages.map((message) => {
         if (!messageIds.includes(message.id)) return message;
@@ -473,6 +490,8 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
               ? {
                   ...conversation,
                   unreadCount: conversation.unreadCount + messageIds.length,
+                  unreadMentionCount:
+                    conversation.unreadMentionCount + mentionCount,
                 }
               : conversation,
           )

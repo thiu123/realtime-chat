@@ -13,6 +13,7 @@ import {
 
 import { Conversation } from '../../conversations/entities/conversation.entity';
 import { User } from '../../users/entities/user.entity';
+import { MessageMention } from './message-mention.entity';
 import { MessageReaction } from './message-reaction.entity';
 import { MessageRead } from './message-read.entity';
 
@@ -82,6 +83,9 @@ export class Message {
   @OneToMany(() => MessageReaction, (reaction) => reaction.message)
   reactions?: Relation<MessageReaction[]>;
 
+  @OneToMany(() => MessageMention, (mention) => mention.message)
+  mentions?: Relation<MessageMention[]>;
+
   @CreateDateColumn({
     name: 'created_at',
     type: 'datetime',
@@ -98,6 +102,10 @@ export class Message {
     onUpdate: 'CURRENT_TIMESTAMP(3)',
   })
   updatedAt!: Date;
+
+  isMentioning(userId: string) {
+    return this.mentions?.some((mention) => mention.userId === userId) ?? false;
+  }
 
   isReadBy(userId: string) {
     return this.reads?.some((read) => read.userId === userId) ?? false;

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { mentionPattern } from "@/lib/mentions";
+
 const QUOTE_LINE = /^>\s?(.*)$/;
 
 const CODE_BLOCK = /```\n?([\s\S]*?)```/g;
@@ -8,7 +10,39 @@ const CODE_BLOCK = /```\n?([\s\S]*?)```/g;
 const INLINE_TOKEN =
   /(`[^`\n]+`)|(?<![\p{L}\p{N}])(\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)(?![\p{L}\p{N}])|(https?:\/\/[^\s<]+)/gu;
 
-function formatInline(text: string, keyPrefix: string): ReactNode[] {
+function highlightMentions(
+  text: string,
+  keyPrefix: string,
+  mentions: RegExp | null,
+): ReactNode[] {
+  if (!mentions) return [text];
+
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+
+  for (const match of text.matchAll(mentions)) {
+    if (match.index > cursor) nodes.push(text.slice(cursor, match.index));
+    nodes.push(
+      <span
+        key={`${keyPrefix}-m${match.index}`}
+        className="rounded-sm bg-accent/20 px-0.5 font-semibold text-ink"
+      >
+        {match[0]}
+      </span>,
+    );
+    cursor = match.index + match[0].length;
+  }
+
+  if (cursor < text.length) nodes.push(text.slice(cursor));
+
+  return nodes;
+}
+
+function formatInline(
+  text: string,
+  keyPrefix: string,
+  mentions: RegExp | null,
+): ReactNode[] {
   const nodes: ReactNode[] = [];
   let cursor = 0;
 
@@ -18,7 +52,9 @@ function formatInline(text: string, keyPrefix: string): ReactNode[] {
     const key = `${keyPrefix}-${start}`;
 
     if (start > cursor) {
-      nodes.push(text.slice(cursor, start));
+      nodes.push(
+        ...highlightMentions(text.slice(cursor, start), key, mentions),
+      );
     }
 
     if (code) {
@@ -31,7 +67,7 @@ function formatInline(text: string, keyPrefix: string): ReactNode[] {
         </code>,
       );
     } else if (styled) {
-      const inner = formatInline(styled.slice(1, -1), key);
+      const inner = formatInline(styled.slice(1, -1), key, mentions);
       const marker = styled[0];
 
       if (marker === "*") {
@@ -67,13 +103,23 @@ function formatInline(text: string, keyPrefix: string): ReactNode[] {
   }
 
   if (cursor < text.length) {
-    nodes.push(text.slice(cursor));
+    nodes.push(
+      ...highlightMentions(
+        text.slice(cursor),
+        `${keyPrefix}-${cursor}`,
+        mentions,
+      ),
+    );
   }
 
   return nodes;
 }
 
-function formatLines(text: string, keyPrefix: string): ReactNode[] {
+function formatLines(
+  text: string,
+  keyPrefix: string,
+  mentions: RegExp | null,
+): ReactNode[] {
   const nodes: ReactNode[] = [];
   let plainLines: string[] = [];
   let quoteLines: string[] = [];
@@ -82,7 +128,13 @@ function formatLines(text: string, keyPrefix: string): ReactNode[] {
   const flushPlain = () => {
     if (plainLines.length === 0) return;
     // Giữ \n giữa các dòng vì khung tin dùng whitespace-pre-wrap.
-    nodes.push(...formatInline(plainLines.join("\n"), `${keyPrefix}p${lineIndex}`));
+    nodes.push(
+      ...formatInline(
+        plainLines.join("\n"),
+        `${keyPrefix}p${lineIndex}`,
+        mentions,
+      ),
+    );
     plainLines = [];
   };
 
@@ -91,7 +143,7 @@ function formatLines(text: string, keyPrefix: string): ReactNode[] {
     const key = `${keyPrefix}q${lineIndex}`;
     nodes.push(
       <blockquote key={key} className="my-0.5 border-l-4 border-rule-2 pl-3 text-ink-2">
-        {formatInline(quoteLines.join("\n"), key)}
+        {formatInline(quoteLines.join("\n"), key, mentions)}
       </blockquote>,
     );
     quoteLines = [];
@@ -116,7 +168,12 @@ function formatLines(text: string, keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
-export function formatMessage(text: string): ReactNode[] {
+export function formatMessage(
+  content: string,
+  mentionNames: string[] = [],
+): ReactNode[] {
+  const mentions = mentionPattern(mentionNames);
+  const text = mentions ? content.normalize("NFC") : content;
   const nodes: ReactNode[] = [];
   let cursor = 0;
 
@@ -125,7 +182,7 @@ export function formatMessage(text: string): ReactNode[] {
     const start = match.index;
 
     if (start > cursor) {
-      nodes.push(...formatLines(text.slice(cursor, start), `t${cursor}`));
+      nodes.push(...formatLines(text.slice(cursor, start), `t${cursor}`, mentions));
     }
 
     nodes.push(
@@ -141,7 +198,7 @@ export function formatMessage(text: string): ReactNode[] {
   }
 
   if (cursor < text.length) {
-    nodes.push(...formatLines(text.slice(cursor), `t${cursor}`));
+    nodes.push(...formatLines(text.slice(cursor), `t${cursor}`, mentions));
   }
 
   return nodes;

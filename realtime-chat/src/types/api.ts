@@ -44,6 +44,7 @@ export interface ApiMessage {
   replyTo?: ApiMessage | null;
   reads?: ApiMessageRead[];
   reactions?: ApiMessageReaction[];
+  mentions?: { userId: string }[];
   createdAt: string;
   updatedAt: string;
 }
@@ -67,6 +68,7 @@ export interface ApiConversation {
   lastMessage?: ApiMessage | null;
   lastMessageAt?: string | null;
   unreadCount?: number;
+  unreadMentionCount?: number;
   createdAt: string;
   updatedAt: string;
 }

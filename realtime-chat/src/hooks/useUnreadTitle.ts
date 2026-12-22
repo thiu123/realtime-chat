@@ -7,7 +7,7 @@ import { useNotificationStore } from "@/stores/notification.store";
 
 const COUNT_PREFIX = /^\(\d+\+?\)\s*/;
 
-// Đếm cùng nguồn với huy hiệu ở sidebar, trừ các đoạn chat đã tắt thông báo.
+// Đếm cùng nguồn với huy hiệu ở sidebar, đoạn đã tắt thông báo chỉ tính số mention.
 export function useUnreadTitle() {
   const mutedConversations = useNotificationStore(
     (state) => state.mutedConversations,
@@ -15,9 +15,10 @@ export function useUnreadTitle() {
   const totalUnread = useChatStore((state) =>
     state.conversations.reduce(
       (sum, conversation) =>
-        mutedConversations[conversation.id]
-          ? sum
-          : sum + conversation.unreadCount,
+        sum +
+        (mutedConversations[conversation.id]
+          ? conversation.unreadMentionCount
+          : conversation.unreadCount),
       0,
     ),
   );

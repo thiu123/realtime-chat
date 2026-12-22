@@ -16,6 +16,7 @@ interface UiState {
   reportOpen: boolean;
   reportTarget: { userId: string; userName: string; messageId?: string } | null;
   notice: string | null;
+  mention: { start: number; query: string; index: number } | null;
 }
 
 interface UiActions {
@@ -37,6 +38,8 @@ interface UiActions {
   closeReport: () => void;
   showNotice: (text: string) => void;
   clearNotice: () => void;
+  setMention: (mention: { start: number; query: string } | null) => void;
+  setMentionIndex: (index: number) => void;
   reset: () => void;
 }
 
@@ -55,6 +58,7 @@ const initialState: UiState = {
   reportOpen: false,
   reportTarget: null,
   notice: null,
+  mention: null,
 };
 
 export const useUiStore = create<UiState & UiActions>((set) => ({
@@ -84,6 +88,20 @@ export const useUiStore = create<UiState & UiActions>((set) => ({
 
   showNotice: (text) => set({ notice: text }),
   clearNotice: () => set({ notice: null }),
+
+  setMention: (mention) =>
+    set((state) => {
+      if (!mention) return { mention: null };
+
+      const same =
+        state.mention?.start === mention.start &&
+        state.mention.query === mention.query;
+      return same ? state : { mention: { ...mention, index: 0 } };
+    }),
+  setMentionIndex: (index) =>
+    set((state) =>
+      state.mention ? { mention: { ...state.mention, index } } : state,
+    ),
 
   reset: () => set(initialState),
 }));

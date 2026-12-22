@@ -34,6 +34,8 @@ describe('MessagesService.toggleReaction', () => {
       {} as never,
       {} as never,
       reactionRepository as never,
+      {} as never,
+      {} as never,
     );
   });
 

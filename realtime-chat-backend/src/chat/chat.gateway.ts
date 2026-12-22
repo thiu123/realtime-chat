@@ -507,7 +507,7 @@ export class ChatGateway
         };
       }
 
-      const { conversationId, messageIds } =
+      const { conversationId, messageIds, mentionCount } =
         await this.messagesService.markAsUnreadFrom(target.id, userId);
 
       // Gửi vào room riêng của cả hai người để mọi tab cập nhật số chưa đọc và trạng thái Seen.
@@ -516,6 +516,7 @@ export class ChatGateway
           conversationId,
           userId,
           messageIds,
+          mentionCount,
         });
       }
 

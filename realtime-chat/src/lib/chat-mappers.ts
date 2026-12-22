@@ -62,6 +62,7 @@ export const toUIConversation = (
       ? formatTime(conversation.lastMessageAt)
       : "",
     unreadCount: conversation.unreadCount ?? 0,
+    unreadMentionCount: conversation.unreadMentionCount ?? 0,
   };
 };
 
@@ -80,6 +81,9 @@ export const groupReactions = (
 
   return [...userIdsByEmoji].map(([emoji, userIds]) => ({ emoji, userIds }));
 };
+
+export const toMentionedUserIds = (message: ApiMessage): string[] =>
+  (message.mentions ?? []).map((mention) => mention.userId);
 
 export const toUIMessage = (message: ApiMessage): Message => {
   const readBy = (message.reads ?? []).map((read) => read.userId);
@@ -102,6 +106,7 @@ export const toUIMessage = (message: ApiMessage): Message => {
     // Người gửi luôn nằm trong readBy nên >1 nghĩa là người kia đã đọc.
     read: readBy.length > 1,
     reactions: groupReactions(message.reactions),
+    mentionedUserIds: toMentionedUserIds(message),
   };
 };
 

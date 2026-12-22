@@ -18,7 +18,7 @@ export function ConversationItem({
 }: {
   conversation: Conversation;
 }) {
-  const { user, unreadCount } = conversation;
+  const { user, unreadCount, unreadMentionCount } = conversation;
 
   // Trả về boolean trong selector để đổi đoạn chat chỉ vẽ lại dòng cũ và dòng mới.
   const isActive = useChatStore(
@@ -34,7 +34,8 @@ export function ConversationItem({
   const setMobileListOpen = useUiStore((state) => state.setMobileListOpen);
 
   const hasUnread = unreadCount > 0;
-  const highlight = hasUnread && !muted;
+  const mentioned = unreadMentionCount > 0;
+  const highlight = hasUnread && (!muted || mentioned);
 
   const handleClick = () => {
     setActiveConversationId(conversation.id);
@@ -103,13 +104,17 @@ export function ConversationItem({
         <span
           className={cn(
             "fig inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs",
-            muted
+            muted && !mentioned
               ? "border border-board-rule text-board-muted"
               : "bg-accent text-accent-ink",
           )}
-          aria-label={`${unreadCount} unread`}
+          aria-label={
+            mentioned
+              ? `${unreadMentionCount} mentions, ${unreadCount} unread`
+              : `${unreadCount} unread`
+          }
         >
-          {unreadCount}
+          {mentioned ? `@${unreadMentionCount}` : unreadCount}
         </span>
       )}
     </button>

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import {
   getConversationPreview,
   groupReactions,
+  toMentionedUserIds,
   toUIConversation,
   toUIMessage,
 } from "@/lib/chat-mappers";
@@ -61,7 +62,8 @@ export function useChatSocket() {
       const { desktopEnabled, soundEnabled, mutedConversations } =
         useNotificationStore.getState();
 
-      if (mutedConversations[message.conversationId]) return;
+      const mentionsMe = toMentionedUserIds(message).includes(currentUserId);
+      if (mutedConversations[message.conversationId] && !mentionsMe) return;
 
       if (soundEnabled) playMessageSound();
 
@@ -73,9 +75,13 @@ export function useChatSocket() {
         const isChannel = conversation?.type === "channel";
         const preview = getConversationPreview(message);
 
+        const channelTitle = mentionsMe
+          ? `${message.sender?.name ?? "Someone"} mentioned you in #${conversation?.name}`
+          : `#${conversation?.name}`;
+
         showMessageNotification({
           title: isChannel
-            ? `#${conversation?.name}`
+            ? channelTitle
             : (conversation?.name ?? message.sender?.name ?? "New message"),
           body:
             isChannel && message.sender
@@ -209,14 +215,18 @@ export function useChatSocket() {
         }
       }),
 
-      chatSocket.on("messagesUnread", ({ conversationId, userId, messageIds }) => {
-        store().markMessagesUnread(
-          conversationId,
-          messageIds,
-          userId,
-          userId === currentUserId,
-        );
-      }),
+      chatSocket.on(
+        "messagesUnread",
+        ({ conversationId, userId, messageIds, mentionCount }) => {
+          store().markMessagesUnread(
+            conversationId,
+            messageIds,
+            userId,
+            userId === currentUserId,
+            mentionCount,
+          );
+        },
+      ),
 
       chatSocket.on("userStatusUpdate", ({ userId, statusEmoji, statusText }) => {
         store().setUserStatus(userId, statusEmoji, statusText);

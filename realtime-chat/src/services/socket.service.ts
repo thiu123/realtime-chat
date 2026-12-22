@@ -65,7 +65,12 @@ interface ServerEventPayloads {
   userTyping: { conversationId: string; userId: string; isTyping: boolean };
   messagesRead: { conversationId: string; userId: string; messageIds: string[] };
   // userId là người vừa đánh dấu chưa đọc; gửi tới mọi tab của cả hai người.
-  messagesUnread: { conversationId: string; userId: string; messageIds: string[] };
+  messagesUnread: {
+    conversationId: string;
+    userId: string;
+    messageIds: string[];
+    mentionCount: number;
+  };
   userStatusUpdate: { userId: string; statusEmoji: string; statusText: string };
   // Channel được tạo, đổi tên / mô tả hoặc đổi thành viên; không kèm unreadCount.
   conversationUpdated: ApiConversation;

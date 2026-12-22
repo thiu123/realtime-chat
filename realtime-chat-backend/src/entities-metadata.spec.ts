@@ -4,6 +4,7 @@ import { RefreshToken } from './auth/entities/refresh-token.entity';
 import { MessageBookmark } from './bookmarks/entities/message-bookmark.entity';
 import { ChannelAdmin } from './conversations/entities/channel-admin.entity';
 import { Conversation } from './conversations/entities/conversation.entity';
+import { MessageMention } from './messages/entities/message-mention.entity';
 import { MessageReaction } from './messages/entities/message-reaction.entity';
 import { MessageRead } from './messages/entities/message-read.entity';
 import { Message } from './messages/entities/message.entity';
@@ -22,6 +23,7 @@ describe('Entity metadata', () => {
       Message,
       MessageRead,
       MessageReaction,
+      MessageMention,
       MessageBookmark,
       RefreshToken,
       UserBlock,
@@ -42,6 +44,7 @@ describe('Entity metadata', () => {
         .getMetadata(entity)
         .primaryColumns.map((column) => column.databaseName);
 
+    expect(pk(MessageMention)).toEqual(['message_id', 'user_id']);
     expect(pk(MessageBookmark)).toEqual(['message_id', 'user_id']);
     expect(pk(UserBlock)).toEqual(['blocker_id', 'blocked_id']);
     expect(pk(ChannelAdmin)).toEqual(['conversation_id', 'user_id']);

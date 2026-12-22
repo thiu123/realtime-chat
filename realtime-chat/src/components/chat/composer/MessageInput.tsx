@@ -6,11 +6,17 @@ import { useEffect, useRef, useState } from "react";
 import { EmojiPickerButton } from "@/components/chat/shared/EmojiPickerButton";
 import { FileAttachmentPreview } from "@/components/chat/attachments/FileAttachmentPreview";
 import { ImageAttachmentPreview } from "@/components/chat/attachments/ImageAttachmentPreview";
+import { MentionList } from "./MentionList";
 import { TypingIndicator } from "./TypingIndicator";
 import { Button } from "@/components/ui/button";
 import { useChatActions } from "@/hooks/useChatActions";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { unblockUser } from "@/hooks/useModerationActions";
+import {
+  insertMention,
+  updateMentionQuery,
+  useMentionSuggestions,
+} from "@/hooks/useMentions";
 import { useTypingNotifier } from "@/hooks/useTypingNotifier";
 import { getSnippetText } from "@/lib/chat-mappers";
 import { getErrorMessage } from "@/lib/errors";
@@ -104,6 +110,14 @@ export function MessageInput() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
 
+  const mentionSuggestions = useMentionSuggestions();
+  const mentionIndex = useUiStore((state) => state.mention?.index ?? 0);
+  const setMention = useUiStore((state) => state.setMention);
+  const setMentionIndex = useUiStore((state) => state.setMentionIndex);
+  const mentionOpen = mentionSuggestions.length > 0;
+
+  useEffect(() => () => setMention(null), [setMention]);
+
   const { handleInputChange, stopTyping } = useTypingNotifier(setTyping);
 
   useEffect(() => {
@@ -135,6 +149,7 @@ export function MessageInput() {
     const replyToId = replyTo?.id;
 
     setText("");
+    setMention(null);
     setAttachment(null);
     setReplyingTo(null);
     setError("");
@@ -187,6 +202,32 @@ export function MessageInput() {
   const handleKeyDown = (event: React.KeyboardEvent) => {
     // Bộ gõ Việt/Nhật/Trung đang soạn dở thì Enter là chốt chữ, không phải gửi.
     if (event.nativeEvent.isComposing) return;
+
+    if (mentionOpen) {
+      const count = mentionSuggestions.length;
+
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        setMentionIndex((mentionIndex + step + count) % count);
+        return;
+      }
+
+      if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+        const member = mentionSuggestions[mentionIndex];
+        if (member) {
+          event.preventDefault();
+          insertMention(member.name);
+          return;
+        }
+      }
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMention(null);
+        return;
+      }
+    }
 
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -265,7 +306,9 @@ export function MessageInput() {
 
   return (
     <div className="shrink-0 px-5 pt-1 pb-3">
-      <div className="rounded-card border border-rule-2 bg-cotton transition-colors duration-[var(--dur-micro)] focus-within:border-muted has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus">
+      <div className="relative rounded-card border border-rule-2 bg-cotton transition-colors duration-[var(--dur-micro)] focus-within:border-muted has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus">
+        <MentionList />
+
         {replyingTo && (
           <div className="flex items-center gap-2 border-b border-rule py-1.5 pr-1.5 pl-3 text-sm">
             <CornerUpLeft aria-hidden="true" className="size-4 shrink-0 text-muted" />
@@ -316,6 +359,10 @@ export function MessageInput() {
           rows={2}
           aria-label={`Message ${recipientName}`}
           aria-keyshortcuts="ArrowUp"
+          aria-controls={mentionOpen ? "mention-list" : undefined}
+          aria-activedescendant={
+            mentionOpen ? `mention-option-${mentionIndex}` : undefined
+          }
           placeholder={
             attachment || pendingUpload
               ? "Add a caption (optional)"
@@ -324,9 +371,21 @@ export function MessageInput() {
           onChange={(event) => {
             setText(event.target.value);
             handleInputChange(event.target.value);
+            updateMentionQuery(event.target);
+          }}
+          onSelect={(event) => {
+            // Chỉ đóng khi con trỏ rời khỏi đoạn "@..."; mở lại ở đây thì Esc sẽ vô hiệu.
+            const { mention } = useUiStore.getState();
+            const end = mention && mention.start + 1 + mention.query.length;
+            if (mention && event.currentTarget.selectionStart !== end) {
+              updateMentionQuery(event.currentTarget);
+            }
           }}
           onKeyDown={handleKeyDown}
-          onBlur={stopTyping}
+          onBlur={() => {
+            stopTyping();
+            setMention(null);
+          }}
           className="autosize block max-h-52 min-h-14 w-full resize-none bg-transparent px-3 pt-3 pb-1 text-md text-print outline-none placeholder:text-muted"
         />
 

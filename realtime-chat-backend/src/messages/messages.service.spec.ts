@@ -28,6 +28,8 @@ describe('MessagesService.findByConversation', () => {
       messageRepository as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
   });
 
