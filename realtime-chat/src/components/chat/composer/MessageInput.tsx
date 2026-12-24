@@ -17,17 +17,20 @@ import {
   updateMentionQuery,
   useMentionSuggestions,
 } from "@/hooks/useMentions";
+import { useFileDrop } from "@/hooks/useFileDrop";
 import { useTypingNotifier } from "@/hooks/useTypingNotifier";
 import { getSnippetText } from "@/lib/chat-mappers";
 import { getErrorMessage } from "@/lib/errors";
 import {
+  getPastedFiles,
   IMAGE_ACCEPT,
   resolveFileUrl,
   UPLOAD_ACCEPT,
   validateUpload,
 } from "@/lib/files";
 import { uploadFile } from "@/services/chat.service";
-import { selectActiveDraft, useChatStore } from "@/stores/chat.store";
+import { useChatStore } from "@/stores/chat.store";
+import { useActiveDraft, useDraftStore } from "@/stores/draft.store";
 import { selectIsBlocked, useModerationStore } from "@/stores/moderation.store";
 import { useUiStore } from "@/stores/ui.store";
 
@@ -87,8 +90,8 @@ export function MessageInput() {
       : "";
 
   const conversationId = useChatStore((state) => state.activeConversationId);
-  const text = useChatStore(selectActiveDraft);
-  const setDraft = useChatStore((state) => state.setDraft);
+  const text = useActiveDraft();
+  const setDraft = useDraftStore((state) => state.setDraft);
   const setText = (value: string) => setDraft(conversationId, value);
 
   const isBlocked = useModerationStore(selectIsBlocked(other?.id));
@@ -173,7 +176,7 @@ export function MessageInput() {
       }
     } catch (caught) {
       // Chỉ trả chữ lại nếu người dùng chưa gõ gì mới, không thì đè lên chữ của họ.
-      if (!useChatStore.getState().drafts[conversationId]) {
+      if (!useDraftStore.getState().drafts[conversationId]) {
         setDraft(conversationId, content);
       }
       setAttachment((current) => current ?? sending);
@@ -254,11 +257,13 @@ export function MessageInput() {
     setPendingUpload(null);
   };
 
-  const handlePickFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Xoá value để chọn lại đúng file vừa rồi vẫn kích hoạt onChange.
-    event.target.value = "";
+  const attachFiles = async (files: File[]) => {
+    if (files.length > 1) {
+      setError("You can attach one file at a time.");
+      return;
+    }
 
+    const [file] = files;
     if (!file) return;
 
     const problem = validateUpload(file);
@@ -302,12 +307,41 @@ export function MessageInput() {
     }
   };
 
+  const handlePickFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])];
+    // Xoá value để chọn lại đúng file vừa rồi vẫn kích hoạt onChange.
+    event.target.value = "";
+    void attachFiles(files);
+  };
+
+  const handlePaste = (event: React.ClipboardEvent) => {
+    const files = getPastedFiles(event.clipboardData);
+    if (files.length === 0) return;
+
+    event.preventDefault();
+    void attachFiles(files);
+  };
+
+  const isDraggingFile = useFileDrop((files) => {
+    if (isBlocked) return;
+
+    textareaRef.current?.focus();
+    void attachFiles(files);
+  });
+
   if (isBlocked) return <BlockedNotice />;
 
   return (
     <div className="shrink-0 px-5 pt-1 pb-3">
       <div className="relative rounded-card border border-rule-2 bg-cotton transition-colors duration-[var(--dur-micro)] focus-within:border-muted has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus">
         <MentionList />
+
+        {isDraggingFile && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-card border-2 border-dashed border-accent bg-cotton text-sm font-semibold text-ink">
+            <Paperclip aria-hidden="true" className="size-4" />
+            Drop a file to attach it
+          </div>
+        )}
 
         {replyingTo && (
           <div className="flex items-center gap-2 border-b border-rule py-1.5 pr-1.5 pl-3 text-sm">
@@ -382,6 +416,7 @@ export function MessageInput() {
             }
           }}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           onBlur={() => {
             stopTyping();
             setMention(null);

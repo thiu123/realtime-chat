@@ -132,6 +132,14 @@ export function MessageRow({ item }: { item: MessageListItem }) {
                   message.content,
                   message.mentionedUserIds.map((id) => findMember(id).name),
                 )}
+                {message.editedAt && (
+                  <span
+                    title={`Edited ${formatFullDate(message.editedAt)}`}
+                    className="ml-1 text-xs text-muted"
+                  >
+                    (edited)
+                  </span>
+                )}
               </div>
             )}
 

@@ -20,6 +20,7 @@ import {
 import { chatSocket } from "@/services/socket.service";
 import { useAuthStore } from "@/stores/auth.store";
 import { useChatStore } from "@/stores/chat.store";
+import { useDraftStore } from "@/stores/draft.store";
 import { useModerationStore } from "@/stores/moderation.store";
 import { useSavedStore } from "@/stores/saved.store";
 
@@ -34,6 +35,8 @@ export function useChatData() {
   useEffect(() => {
     // Đợi Zustand đọc xong localStorage, nếu không sẽ tưởng là chưa đăng nhập.
     if (!hasHydrated || !currentUserId) return;
+
+    useDraftStore.getState().claim(currentUserId);
 
     const store = useChatStore.getState();
 

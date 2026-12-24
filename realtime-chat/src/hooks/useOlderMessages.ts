@@ -71,7 +71,7 @@ export function useOlderMessages(scrollRef: RefObject<HTMLDivElement | null>) {
     const element = scrollRef.current;
     const snapshot = restoreRef.current;
     if (!element || !snapshot) return;
-
+ 
     restoreRef.current = null;
     element.scrollTop =
       snapshot.top + (element.scrollHeight - snapshot.height);

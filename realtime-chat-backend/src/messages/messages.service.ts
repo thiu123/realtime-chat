@@ -320,7 +320,12 @@ export class MessagesService {
 
   async update(messageId: string, senderId: string, content: string) {
     const message = await this.assertOwnedMessage(messageId, senderId);
-    await this.messageRepository.update(messageId, { content });
+    if (content === message.content) return this.findOne(messageId);
+
+    await this.messageRepository.update(messageId, {
+      content,
+      editedAt: new Date(),
+    });
     await this.mentionRepository.delete({ messageId });
     await this.saveMentions({
       id: messageId,

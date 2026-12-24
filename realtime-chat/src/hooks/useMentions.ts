@@ -3,6 +3,7 @@
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { filterByName, findMentionQuery } from "@/lib/mentions";
 import { useChatStore } from "@/stores/chat.store";
+import { useDraftStore } from "@/stores/draft.store";
 import { useUiStore } from "@/stores/ui.store";
 import type { User } from "@/types/chat";
 
@@ -28,7 +29,8 @@ export function insertMention(name: string) {
   const { mention, setMention } = useUiStore.getState();
   if (!mention) return;
 
-  const { activeConversationId, drafts, setDraft } = useChatStore.getState();
+  const { activeConversationId } = useChatStore.getState();
+  const { drafts, setDraft } = useDraftStore.getState();
   const text = drafts[activeConversationId] ?? "";
   const inserted = `@${name} `;
   const rest = text.slice(mention.start + 1 + mention.query.length);

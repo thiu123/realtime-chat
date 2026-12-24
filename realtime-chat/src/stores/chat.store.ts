@@ -33,7 +33,6 @@ interface ChatState {
   typing: { conversationId: string; userName: string } | null;
   editingMessageId: string | null;
   replyingTo: Message | null;
-  drafts: Record<string, string>;
   pinnedMessages: MessageSnippet[];
   jumpTarget: { conversationId: string; messageId: string } | null;
   highlightedMessageId: string | null;
@@ -64,7 +63,6 @@ interface ChatActions {
   setTyping: (typing: ChatState["typing"]) => void;
   setEditingMessageId: (messageId: string | null) => void;
   setReplyingTo: (message: Message | null) => void;
-  setDraft: (conversationId: string, text: string) => void;
   addMessage: (message: Message) => void;
   applyMessageUpdate: (message: ApiMessage) => void;
   setPinnedMessages: (messages: MessageSnippet[]) => void;
@@ -121,7 +119,6 @@ const initialState: ChatState = {
   typing: null,
   editingMessageId: null,
   replyingTo: null,
-  drafts: {},
   pinnedMessages: [],
   jumpTarget: null,
   highlightedMessageId: null,
@@ -326,17 +323,6 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
   setReplyingTo: (message) => set({ replyingTo: message }),
 
-  setDraft: (conversationId, text) =>
-    set((state) => {
-      const drafts = { ...state.drafts };
-      if (text) {
-        drafts[conversationId] = text;
-      } else {
-        delete drafts[conversationId];
-      }
-      return { drafts };
-    }),
-
   addMessage: (message) =>
     set((state) => {
       // Người gửi cũng nhận lại newMessage nên phải chống trùng.
@@ -357,6 +343,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
               content: updated.content,
               mentionedUserIds: toMentionedUserIds(updated),
               pinnedAt: updated.pinnedAt ?? undefined,
+              editedAt: updated.editedAt ?? undefined,
             }
           : message,
       );
@@ -511,9 +498,6 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
   reset: () => set(initialState),
 }));
-
-export const selectActiveDraft = (state: ChatState): string =>
-  state.drafts[state.activeConversationId] ?? "";
 
 export const selectTypingUser = (state: ChatState): string | undefined =>
   state.typing?.conversationId === state.activeConversationId

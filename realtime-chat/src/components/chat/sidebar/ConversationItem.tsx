@@ -6,6 +6,7 @@ import { ChannelIcon } from "@/components/chat/shared/ChannelIcon";
 import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/stores/chat.store";
+import { useDraftStore } from "@/stores/draft.store";
 import {
   selectIsMuted,
   useNotificationStore,
@@ -24,7 +25,7 @@ export function ConversationItem({
   const isActive = useChatStore(
     (state) => state.activeConversationId === conversation.id,
   );
-  const hasDraft = useChatStore((state) =>
+  const hasDraft = useDraftStore((state) =>
     Boolean(state.drafts[conversation.id]),
   );
   const muted = useNotificationStore(selectIsMuted(conversation.id));

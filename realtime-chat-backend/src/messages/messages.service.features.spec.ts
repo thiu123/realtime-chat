@@ -31,6 +31,7 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
     save: jest.fn(),
     delete: jest.fn(),
   };
+  const mentionRepository = { delete: jest.fn() };
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -42,7 +43,7 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
       messageRepository as never,
       readRepository as never,
       {} as never,
-      {} as never,
+      mentionRepository as never,
       {} as never,
     );
   });
@@ -299,6 +300,31 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
       expect(options.where[1]).toHaveProperty('fileName');
       expect(options.take).toBe(50);
       expect(options.select).not.toHaveProperty('imageUrl');
+    });
+  });
+
+  describe('update', () => {
+    beforeEach(() => {
+      messageRepository.findOne.mockResolvedValue({
+        id: MESSAGE_ID,
+        senderId: ME,
+        content: 'cũ',
+      });
+    });
+
+    it('đổi nội dung thì lưu thời điểm sửa', async () => {
+      await service.update(MESSAGE_ID, ME, 'mới');
+
+      expect(messageRepository.update).toHaveBeenCalledWith(MESSAGE_ID, {
+        content: 'mới',
+        editedAt: expect.any(Date) as Date,
+      });
+    });
+
+    it('nội dung y hệt thì không tính là đã sửa', async () => {
+      await service.update(MESSAGE_ID, ME, 'cũ');
+
+      expect(messageRepository.update).not.toHaveBeenCalled();
     });
   });
 

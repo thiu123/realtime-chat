@@ -46,6 +46,13 @@ export function isImageFileName(fileName: string): boolean {
   return IMAGE_EXTENSIONS.includes(getFileExtension(fileName));
 }
 
+// Word/Excel copy chữ kèm cả ảnh chụp của nó: khi đó người dùng muốn dán chữ, không phải ảnh.
+export function getPastedFiles(data: DataTransfer): File[] {
+  const isRichText =
+    data.types.includes("text/html") && data.getData("text/plain") !== "";
+  return isRichText ? [] : [...data.files];
+}
+
 // Server vẫn kiểm tra lại; client chỉ để báo lỗi sớm.
 export function validateUpload(file: File): string | null {
   const extension = getFileExtension(file.name);

@@ -52,7 +52,7 @@ describe('Entity metadata', () => {
     expect(pk(UserReport)).toEqual(['id']);
   });
 
-  it('tin nhắn có các cột tệp đính kèm và ghim', () => {
+  it('tin nhắn có các cột tệp đính kèm, ghim và sửa', () => {
     const columns = dataSource
       .getMetadata(Message)
       .columns.map((column) => column.databaseName);
@@ -64,6 +64,7 @@ describe('Entity metadata', () => {
         'file_size',
         'pinned_at',
         'pinned_by_id',
+        'edited_at',
       ]),
     );
   });

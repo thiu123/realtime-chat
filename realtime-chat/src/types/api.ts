@@ -39,6 +39,7 @@ export interface ApiMessage {
   fileSize?: number | null;
   pinnedAt?: string | null;
   pinnedById?: string | null;
+  editedAt?: string | null;
   replyToId?: string | null;
   // null khi tin gốc đã bị xoá; chỉ có id, sender, type, content (đã cắt ngắn), fileName.
   replyTo?: ApiMessage | null;

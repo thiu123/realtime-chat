@@ -25,6 +25,7 @@ export interface Message {
   fileName?: string;
   fileSize?: number;
   pinnedAt?: string;
+  editedAt?: string;
   replyToId?: string;
   // Không có khi tin gốc đã bị xoá (replyToId vẫn còn).
   replyTo?: MessageSnippet;

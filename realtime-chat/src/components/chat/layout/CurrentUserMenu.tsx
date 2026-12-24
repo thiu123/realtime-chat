@@ -43,6 +43,7 @@ import type { Theme } from "@/lib/theme";
 import { formatStatus } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth.store";
 import { useChatStore } from "@/stores/chat.store";
+import { useDraftStore } from "@/stores/draft.store";
 import { useNotificationStore } from "@/stores/notification.store";
 import { useThemeStore } from "@/stores/theme.store";
 import { useUiStore } from "@/stores/ui.store";
@@ -96,6 +97,7 @@ export function CurrentUserMenu() {
     clearAuth();
     // Xoá dữ liệu chat để người đăng nhập sau không thấy chat của người trước.
     resetChat();
+    useDraftStore.getState().reset();
     useSavedStore.getState().reset();
     useModerationStore.getState().reset();
     resetUi();

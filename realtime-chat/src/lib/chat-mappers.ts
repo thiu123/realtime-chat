@@ -100,6 +100,7 @@ export const toUIMessage = (message: ApiMessage): Message => {
     fileName: message.fileName ?? undefined,
     fileSize: message.fileSize ?? undefined,
     pinnedAt: message.pinnedAt ?? undefined,
+    editedAt: message.editedAt ?? undefined,
     replyToId: message.replyToId ?? undefined,
     replyTo: message.replyTo ? toMessageSnippet(message.replyTo) : undefined,
     readBy,

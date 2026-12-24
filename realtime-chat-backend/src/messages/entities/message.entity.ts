@@ -70,6 +70,10 @@ export class Message {
   @Column({ name: 'pinned_by_id', type: 'varchar', length: 36, nullable: true })
   pinnedById!: string | null;
 
+  // Không dùng updatedAt được vì ghim tin cũng làm nó đổi.
+  @Column({ name: 'edited_at', type: 'datetime', precision: 3, nullable: true })
+  editedAt!: Date | null;
+
   // Cố ý không có khoá ngoại: tin gốc bị xoá thì tin trả lời vẫn giữ, client hiện "đã bị xoá".
   @Column({ name: 'reply_to_id', type: 'varchar', length: 36, nullable: true })
   replyToId!: string | null;
