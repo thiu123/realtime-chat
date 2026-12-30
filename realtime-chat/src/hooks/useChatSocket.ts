@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import {
   getConversationPreview,
   groupReactions,
+  isThreadReplyForMe,
   toMentionedUserIds,
   toUIConversation,
   toUIMessage,
@@ -17,6 +18,7 @@ import {
   handleCallSignal,
   handleIncomingCall,
 } from "@/hooks/useCallActions";
+import { openThread } from "@/hooks/useThread";
 import { refreshAccessToken } from "@/lib/axios";
 import {
   isUserLookingAtApp,
@@ -77,7 +79,9 @@ export function useChatSocket() {
 
         const channelTitle = mentionsMe
           ? `${message.sender?.name ?? "Someone"} mentioned you in #${conversation?.name}`
-          : `#${conversation?.name}`;
+          : message.threadId
+            ? `New reply in #${conversation?.name}`
+            : `#${conversation?.name}`;
 
         showMessageNotification({
           title: isChannel
@@ -88,7 +92,10 @@ export function useChatSocket() {
               ? `${message.sender.name}: ${preview}`
               : preview,
           conversationId: message.conversationId,
-          onClick: () => store().setActiveConversationId(message.conversationId),
+          onClick: () => {
+            store().setActiveConversationId(message.conversationId);
+            if (message.threadId) openThread(message.threadId);
+          },
         });
       }
     };
@@ -104,9 +111,18 @@ export function useChatSocket() {
       const isLooking = isUserLookingAtApp();
 
       if (isActive) {
-        store().addMessage(toUIMessage(message));
+        if (message.threadId) {
+          store().addThreadReply(toUIMessage(message));
+          store().setThreadSummary(message.threadId, message.thread ?? undefined);
+        } else {
+          store().addMessage(toUIMessage(message));
+        }
 
-        if (isFromOther && isLooking) {
+        // Trả lời trong thread không được xoá dấu "Mark unread" của khung chính.
+        const keepsUnreadHold =
+          Boolean(message.threadId) && store().unreadHoldId === activeId;
+
+        if (isFromOther && isLooking && !keepsUnreadHold) {
           // Có tin mới đến lúc đang xem thì coi là đã xem hết, kể cả các tin vừa "Mark unread".
           store().setUnreadHoldId(null);
           store().markConversationRead(activeId);
@@ -116,7 +132,22 @@ export function useChatSocket() {
 
       store().applyIncomingMessage(message, currentUserId, isLooking);
 
-      if (isFromOther && !(isActive && isLooking)) {
+      if (!isFromOther) return;
+
+      if (!message.threadId) {
+        if (!(isActive && isLooking)) alertNewMessage(message);
+        return;
+      }
+
+      const conversation = store().conversations.find(
+        (item) => item.id === message.conversationId,
+      );
+      const isThreadOpen = store().threadRootId === message.threadId;
+      if (
+        conversation &&
+        isThreadReplyForMe(message, conversation.type, currentUserId) &&
+        !(isThreadOpen && isLooking)
+      ) {
         alertNewMessage(message);
       }
     };
@@ -175,8 +206,9 @@ export function useChatSocket() {
         useSavedStore.getState().patchContent(message.id, message.content);
       }),
 
-      chatSocket.on("messageDeleted", ({ messageId }) => {
+      chatSocket.on("messageDeleted", ({ messageId, threadId, thread }) => {
         store().removeMessage(messageId);
+        if (threadId) store().setThreadSummary(threadId, thread ?? undefined);
         useSavedStore.getState().removeItem(messageId);
       }),
 
@@ -233,6 +265,15 @@ export function useChatSocket() {
 
         if (userId === currentUserId) {
           useAuthStore.getState().updateStatus(statusEmoji, statusText);
+        }
+      }),
+
+      chatSocket.on("userUpdated", ({ userId, name, avatar, deleted }) => {
+        store().applyUserUpdate(userId, name, avatar ?? "", deleted);
+
+        // Mình đổi ở tab hoặc máy khác.
+        if (userId === currentUserId && !deleted) {
+          useAuthStore.getState().updateProfile(name, avatar ?? "");
         }
       }),
 

@@ -1,8 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { useChatStore } from "@/stores/chat.store";
-
 const STORAGE_KEY = "draft-store";
 
 interface DraftState {
@@ -56,7 +54,5 @@ if (typeof window !== "undefined") {
   });
 }
 
-export function useActiveDraft(): string {
-  const conversationId = useChatStore((state) => state.activeConversationId);
-  return useDraftStore((state) => state.drafts[conversationId] ?? "");
-}
+export const getDraftKey = (conversationId: string, threadId?: string) =>
+  threadId ? `thread:${threadId}` : conversationId;

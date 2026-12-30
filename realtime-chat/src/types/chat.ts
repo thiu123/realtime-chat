@@ -1,4 +1,4 @@
-import type { ConversationKind, MessageType } from "./api";
+import type { ConversationKind, MessageType, ThreadSummary } from "./api";
 
 export interface User {
   id: string;
@@ -7,6 +7,7 @@ export interface User {
   online?: boolean;
   statusEmoji?: string;
   statusText?: string;
+  deleted?: boolean;
 }
 
 export interface MessageReaction {
@@ -29,6 +30,8 @@ export interface Message {
   replyToId?: string;
   // Không có khi tin gốc đã bị xoá (replyToId vẫn còn).
   replyTo?: MessageSnippet;
+  threadId?: string;
+  thread?: ThreadSummary;
   readBy: string[];
   read: boolean;
   reactions: MessageReaction[];
@@ -38,6 +41,7 @@ export interface Message {
 export interface MessageSnippet {
   id: string;
   conversationId: string;
+  threadId?: string;
   senderId: string;
   senderName: string;
   content: string;
@@ -77,6 +81,8 @@ export interface MessageListItem {
   message: Message;
   compact: boolean;
   status?: "sent" | "seen";
+  /** Tin gốc vẽ lại ở đầu panel thread: không có thanh công cụ vì đã có ở khung chính. */
+  isThreadRoot?: boolean;
 }
 
 export interface MessageDateGroup {

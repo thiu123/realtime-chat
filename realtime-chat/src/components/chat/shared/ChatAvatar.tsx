@@ -1,3 +1,4 @@
+import { resolveFileUrl } from "@/lib/files";
 import { cn } from "@/lib/utils";
 
 interface ChatAvatarProps {
@@ -57,9 +58,9 @@ export function ChatAvatar({
   return (
     <span className={cn("relative inline-flex shrink-0", className)}>
       {src ? (
-        // eslint-disable-next-line @next/next/no-img-element -- ảnh là chuỗi base64 nên next/image không tối ưu được
+        // eslint-disable-next-line @next/next/no-img-element -- ảnh nằm ở server API, đã thu nhỏ sẵn lúc tải lên
         <img
-          src={src}
+          src={resolveFileUrl(src)}
           alt={alt}
           className={cn("object-cover", SIZE_CLASSES[size])}
         />

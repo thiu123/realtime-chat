@@ -26,6 +26,7 @@ export function ChatHeader() {
   const { other: user, conversation } = useChatParticipants();
   const detailsOpen = useUiStore((state) => state.detailsOpen);
   const toggleDetails = useUiStore((state) => state.toggleDetails);
+  const closeThread = useChatStore((state) => state.closeThread);
   const conversationId = useChatStore((state) => state.activeConversationId);
   const muted = useNotificationStore(selectIsMuted(conversationId));
   const toggleMuted = useNotificationStore((state) => state.toggleMuted);
@@ -126,7 +127,10 @@ export function ChatHeader() {
         <Button
           variant={detailsOpen ? "secondary" : "ghost"}
           size="icon"
-          onClick={toggleDetails}
+          onClick={() => {
+            closeThread();
+            toggleDetails();
+          }}
           aria-pressed={detailsOpen}
           title="Conversation details"
           aria-label="Conversation details"

@@ -83,6 +83,13 @@ Quy ước:
 - Gợi ý: `ui.store.mention` giữ đoạn `@...` đang gõ, `hooks/useMentions.ts` + `composer/MentionList`. Ô sửa tin chưa có gợi ý, chưa có `@channel`.
 - `Conversation.unreadMentionCount` hiện badge `@N`; bị mention thì đoạn đã tắt thông báo VẪN kêu, báo và tính vào tiêu đề tab.
 
+## Thread
+
+- `chat.store` giữ `threadRootId`, `threadMessages` (tin gốc đứng đầu) tách khỏi `messages`; tin gốc có ở cả hai nên mọi thay đổi đi qua `patchMessages`. Mở bằng `openThread(rootId, targetId?)` ở `hooks/useThread.ts`; panel `thread/ThreadPanel` (gắn ở `app/page.tsx`) thay chỗ panel chi tiết.
+- `MessageInput` nhận `threadId` tuỳ chọn; nháp và gợi ý mention tách theo `getDraftKey`. Kéo thả file vào panel thread thì đính kèm vào thread. Ô soạn thread không báo "đang gõ".
+- `isThreadReplyForMe` (`lib/chat-mappers.ts`) quyết định trả lời nào được báo / tính chưa đọc, phải giống `findAllByUserId` ở backend. Mở đoạn chat là đánh dấu đã đọc cả trả lời trong thread.
+- `jumpToMessage(conversationId, messageId, threadId?)`: có `threadId` thì mở thread và làm nổi bật tin trong đó.
+
 ## Hợp đồng với backend (đừng phá)
 
 - Dữ liệu API là entity nguyên dạng của backend: id ở `id`, cột trống là `null`, `senderId` là chuỗi id, người đã đọc nằm ở `reads: [{ userId }]`. Việc đổi sang kiểu của UI (`readBy`, bỏ `null`...) nằm trong `lib/chat-mappers.ts`.
@@ -114,6 +121,8 @@ Quy ước:
 - "Mark unread": `chat.store.unreadHoldId` giữ đoạn chat vừa bị đánh dấu chưa đọc. Trong lúc giữ, `useChatSocket` KHÔNG tự `markAsRead` khi tab/cửa sổ được focus lại, và bấm lại đúng đoạn chat đang mở không xoá số chưa đọc. Hết giữ khi đổi sang đoạn chat khác (rồi quay lại thì `useChatData` đánh dấu đã đọc như thường) hoặc khi có tin mới đến lúc đang xem (đánh dấu đã đọc cả đoạn, kể cả các tin vừa đánh dấu chưa đọc).
 - Cuộn tới tin (`jumpToMessage`): chỉ ghi `jumpTarget` rồi đổi đoạn chat; `useJumpToMessage` (gắn ở `MessageList`, một nơi duy nhất) đợi tải xong, tải lùi tối đa 10 trang cũ để tìm, rồi `highlightedMessageId` làm nổi bật ~2,5 giây và cuộn tới `#message-<id>`. Không thấy thì báo `showNotice`. Dùng chung cho kết quả tìm kiếm, tin ghim, tin đã lưu.
 - Đã chặn người kia: `MessageInput` thay ô soạn bằng thanh "You blocked …" kèm nút Unblock. Chặn/bỏ chặn/báo cáo nằm ở `UserDetailPanel` (mục "Privacy and safety"); "Report message" ở menu "More" của tin; "Blocked users" và "Change password" ở `CurrentUserMenu`.
+- Hồ sơ: "Edit profile" ở `CurrentUserMenu` mở `ProfileDialog` (tên, ảnh, lối vào `DeleteAccountDialog`); hành động ở `hooks/useProfileActions.ts`. Ảnh được `shrinkAvatar` cắt vuông 256px rồi tải qua `/uploads`; `avatar` trong store là đường dẫn thô, `ChatAvatar` tự gọi `resolveFileUrl`. Người khác thấy ngay qua `userUpdated`. `User.deleted`: ô soạn thay bằng thông báo, ẩn mục chặn / báo cáo.
+- Đăng xuất và xoá tài khoản đều dọn phiên bằng `useEndSession`; thêm store mới chứa dữ liệu người dùng thì reset ở đó.
 - Các hộp thoại dùng chung (ghim, đã lưu, đã chặn, đổi mật khẩu, báo cáo) gắn một lần trong `ChatDialogs` (ở `app/page.tsx`), cờ mở/đóng ở `ui.store`. `ReportDialog` dùng `reportOpen` tách khỏi `reportTarget` để nội dung không trống đi giữa hiệu ứng đóng.
 - Tắt thông báo một đoạn chat: không âm thanh, không thông báo, không tính vào tiêu đề tab và badge Unreads (trừ khi mình được mention); vẫn đếm chưa đọc (badge mờ ở dòng đó).
 - Backend dùng MySQL, id là UUID dạng chuỗi.

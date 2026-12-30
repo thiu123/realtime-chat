@@ -9,6 +9,8 @@ interface UiState {
   savedDialogOpen: boolean;
   blockedDialogOpen: boolean;
   passwordDialogOpen: boolean;
+  profileDialogOpen: boolean;
+  deleteAccountOpen: boolean;
   createChannelOpen: boolean;
   browseChannelsOpen: boolean;
   addMembersOpen: boolean;
@@ -16,7 +18,13 @@ interface UiState {
   reportOpen: boolean;
   reportTarget: { userId: string; userName: string; messageId?: string } | null;
   notice: string | null;
-  mention: { start: number; query: string; index: number } | null;
+  // draftKey: ô soạn nào đang gõ "@" (khung chính hay thread).
+  mention: {
+    draftKey: string;
+    start: number;
+    query: string;
+    index: number;
+  } | null;
 }
 
 interface UiActions {
@@ -31,6 +39,8 @@ interface UiActions {
   setSavedDialogOpen: (open: boolean) => void;
   setBlockedDialogOpen: (open: boolean) => void;
   setPasswordDialogOpen: (open: boolean) => void;
+  setProfileDialogOpen: (open: boolean) => void;
+  setDeleteAccountOpen: (open: boolean) => void;
   setCreateChannelOpen: (open: boolean) => void;
   setBrowseChannelsOpen: (open: boolean) => void;
   setAddMembersOpen: (open: boolean) => void;
@@ -38,7 +48,9 @@ interface UiActions {
   closeReport: () => void;
   showNotice: (text: string) => void;
   clearNotice: () => void;
-  setMention: (mention: { start: number; query: string } | null) => void;
+  setMention: (
+    mention: { draftKey: string; start: number; query: string } | null,
+  ) => void;
   setMentionIndex: (index: number) => void;
   reset: () => void;
 }
@@ -52,6 +64,8 @@ const initialState: UiState = {
   savedDialogOpen: false,
   blockedDialogOpen: false,
   passwordDialogOpen: false,
+  profileDialogOpen: false,
+  deleteAccountOpen: false,
   createChannelOpen: false,
   browseChannelsOpen: false,
   addMembersOpen: false,
@@ -80,6 +94,8 @@ export const useUiStore = create<UiState & UiActions>((set) => ({
   setSavedDialogOpen: (open) => set({ savedDialogOpen: open }),
   setBlockedDialogOpen: (open) => set({ blockedDialogOpen: open }),
   setPasswordDialogOpen: (open) => set({ passwordDialogOpen: open }),
+  setProfileDialogOpen: (open) => set({ profileDialogOpen: open }),
+  setDeleteAccountOpen: (open) => set({ deleteAccountOpen: open }),
   setCreateChannelOpen: (open) => set({ createChannelOpen: open }),
   setBrowseChannelsOpen: (open) => set({ browseChannelsOpen: open }),
   setAddMembersOpen: (open) => set({ addMembersOpen: open }),
@@ -94,7 +110,8 @@ export const useUiStore = create<UiState & UiActions>((set) => ({
       if (!mention) return { mention: null };
 
       const same =
-        state.mention?.start === mention.start &&
+        state.mention?.draftKey === mention.draftKey &&
+        state.mention.start === mention.start &&
         state.mention.query === mention.query;
       return same ? state : { mention: { ...mention, index: 0 } };
     }),

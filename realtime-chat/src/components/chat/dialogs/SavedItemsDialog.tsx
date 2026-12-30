@@ -68,7 +68,11 @@ export function SavedItemsDialog() {
                   subtitle={subtitle}
                   onOpen={() => {
                     setOpen(false);
-                    jumpToMessage(message.conversationId, messageId);
+                    jumpToMessage(
+                      message.conversationId,
+                      messageId,
+                      message.threadId,
+                    );
                   }}
                   removeLabel="Remove"
                   onRemove={() => void handleRemove(messageId)}

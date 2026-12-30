@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { LessThan } from 'typeorm';
+import { IsNull, LessThan } from 'typeorm';
 
 import { Message } from './entities/message.entity';
 import { MessagesService } from './messages.service';
@@ -80,7 +80,7 @@ describe('MessagesService.findByConversation', () => {
 
     expect(messageRepository.find).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { conversationId: CONVERSATION_ID },
+        where: { conversationId: CONVERSATION_ID, threadId: IsNull() },
         take: 31,
       }),
     );
@@ -100,9 +100,14 @@ describe('MessagesService.findByConversation', () => {
     expect(messageRepository.find).toHaveBeenCalledWith(
       expect.objectContaining({
         where: [
-          { conversationId: CONVERSATION_ID, createdAt: LessThan(createdAt) },
           {
             conversationId: CONVERSATION_ID,
+            threadId: IsNull(),
+            createdAt: LessThan(createdAt),
+          },
+          {
+            conversationId: CONVERSATION_ID,
+            threadId: IsNull(),
             createdAt,
             id: LessThan(CURSOR_ID),
           },

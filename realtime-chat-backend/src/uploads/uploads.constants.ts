@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -49,4 +51,21 @@ export function isUploadUrl(value: unknown): value is string {
     value.startsWith(UPLOAD_URL_PREFIX) &&
     STORED_FILENAME_PATTERN.test(value.slice(UPLOAD_URL_PREFIX.length))
   );
+}
+
+// Trả null nếu không phải ảnh base64 thuộc loại được phép.
+export async function saveBase64Image(dataUrl: string) {
+  const match = /^data:image\/([a-z]+);base64,(.+)$/s.exec(dataUrl);
+  if (!match || !isImageExtension(match[1])) {
+    return null;
+  }
+
+  const filename = `${randomUUID()}.${match[1]}`;
+  await mkdir(getUploadDir(), { recursive: true });
+  await writeFile(
+    join(getUploadDir(), filename),
+    Buffer.from(match[2], 'base64'),
+  );
+
+  return `${UPLOAD_URL_PREFIX}${filename}`;
 }

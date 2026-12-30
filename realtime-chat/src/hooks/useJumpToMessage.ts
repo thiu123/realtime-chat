@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { openThread } from "@/hooks/useThread";
 import { toUIMessage } from "@/lib/chat-mappers";
 import { getMessages } from "@/services/chat.service";
 import { useChatStore } from "@/stores/chat.store";
@@ -14,7 +15,11 @@ const HIGHLIGHT_MS = 2500;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Chỉ ghi nhận yêu cầu vào store; việc thật do useJumpToMessage ở MessageList làm.
-export function jumpToMessage(conversationId: string, messageId: string) {
+export function jumpToMessage(
+  conversationId: string,
+  messageId: string,
+  threadId?: string,
+) {
   const chat = useChatStore.getState();
   const ui = useUiStore.getState();
 
@@ -23,6 +28,14 @@ export function jumpToMessage(conversationId: string, messageId: string) {
   );
   if (!exists) {
     ui.showNotice("That conversation isn’t available any more.");
+    return;
+  }
+
+  if (threadId) {
+    // Mở thread SAU khi đổi đoạn chat, vì đổi đoạn chat sẽ đóng thread đang mở.
+    chat.setActiveConversationId(conversationId);
+    openThread(threadId, messageId);
+    ui.setMobileListOpen(false);
     return;
   }
 

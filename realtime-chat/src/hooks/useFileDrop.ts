@@ -8,8 +8,18 @@ const isFileDrag = (event: DragEvent): boolean => {
   return types.includes("Files") && !types.includes("text/html");
 };
 
+export const THREAD_PANEL_ID = "thread-panel";
+
+// Hai ô soạn có thể cùng hiện: thả trong panel thread thì vào thread, chỗ khác thì vào khung chính.
+const isOverThread = (event: DragEvent): boolean =>
+  event.target instanceof Element &&
+  event.target.closest(`#${THREAD_PANEL_ID}`) !== null;
+
 // Nghe trên cả cửa sổ: thả trượt ra ngoài ô soạn thì trình duyệt sẽ mở file và rời khỏi app.
-export function useFileDrop(onFiles: (files: File[]) => void): boolean {
+export function useFileDrop(
+  inThread: boolean,
+  onFiles: (files: File[]) => void,
+): boolean {
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDrop = useEffectEvent((files: File[]) => {
@@ -20,7 +30,7 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
     const onDragOver = (event: DragEvent) => {
       if (!isFileDrag(event)) return;
       event.preventDefault();
-      setIsDragging(true);
+      setIsDragging(isOverThread(event) === inThread);
     };
 
     const onDragLeave = (event: DragEvent) => {
@@ -32,6 +42,7 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
       setIsDragging(false);
       if (!isFileDrag(event)) return;
       event.preventDefault();
+      if (isOverThread(event) !== inThread) return;
       handleDrop([...(event.dataTransfer?.files ?? [])]);
     };
 
@@ -44,7 +55,7 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
       window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
     };
-  }, []);
+  }, [inThread]);
 
   return isDragging;
 }

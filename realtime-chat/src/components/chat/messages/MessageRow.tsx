@@ -9,6 +9,7 @@ import { MessageActions } from "./MessageActions";
 import { MessageEditor } from "./MessageEditor";
 import { ReactionBar } from "./ReactionBar";
 import { ReplyQuote } from "./ReplyQuote";
+import { ThreadButton } from "./ThreadButton";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { formatMessage } from "@/lib/format-message";
 import { cn } from "@/lib/utils";
@@ -36,12 +37,12 @@ function formatFullDate(timestamp: string): string {
 }
 
 export function MessageRow({ item }: { item: MessageListItem }) {
-  const { message, compact, status } = item;
+  const { message, compact, status, isThreadRoot } = item;
 
   const { me, findMember, isChannel } = useChatParticipants();
   // So sánh trong selector để dòng này chỉ vẽ lại khi chính nó bắt đầu / thôi sửa.
   const isEditing = useChatStore(
-    (state) => state.editingMessageId === message.id,
+    (state) => !isThreadRoot && state.editingMessageId === message.id,
   );
   const isHighlighted = useChatStore(
     (state) => state.highlightedMessageId === message.id,
@@ -59,7 +60,7 @@ export function MessageRow({ item }: { item: MessageListItem }) {
   return (
     // `id` để useJumpToMessage tìm đúng dòng khi cần cuộn tới.
     <div
-      id={`message-${message.id}`}
+      id={isThreadRoot ? undefined : `message-${message.id}`}
       className={cn(
         "group relative flex gap-3 px-5 py-0.5 hover:bg-row-hover focus-within:bg-row-hover",
         !compact && "mt-3 pt-1",
@@ -168,6 +169,10 @@ export function MessageRow({ item }: { item: MessageListItem }) {
 
             {message.reactions.length > 0 && <ReactionBar message={message} />}
 
+            {!isThreadRoot && message.thread && (
+              <ThreadButton message={message} />
+            )}
+
             {status && !isChannel && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                 {status === "seen" ? (
@@ -182,7 +187,7 @@ export function MessageRow({ item }: { item: MessageListItem }) {
         )}
       </div>
 
-      {!isEditing && <MessageActions message={message} />}
+      {!isEditing && !isThreadRoot && <MessageActions message={message} />}
     </div>
   );
 }

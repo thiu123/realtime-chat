@@ -24,6 +24,13 @@ export enum MessageType {
   FILE = 'file',
 }
 
+export interface ThreadSummary {
+  replyCount: number;
+  lastReplyAt: Date;
+  // Người viết tin gốc và mọi người đã trả lời: những ai cần được báo khi có trả lời mới.
+  userIds: string[];
+}
+
 @Entity('messages')
 @Index(['conversationId', 'createdAt'])
 export class Message {
@@ -80,6 +87,17 @@ export class Message {
 
   // Không phải cột: MessagesService.attachReplyTo gắn bản xem trước của tin gốc (null nếu tin gốc đã bị xoá).
   replyTo?: Message | null;
+
+  // null là tin ở khung chat chính; có giá trị là tin trả lời trong thread của tin gốc đó.
+  @Column({ name: 'thread_id', type: 'varchar', length: 36, nullable: true })
+  threadId!: string | null;
+
+  @ManyToOne(() => Message, { onDelete: 'CASCADE', nullable: true })
+  @JoinColumn({ name: 'thread_id' })
+  threadRoot?: Relation<Message> | null;
+
+  // Không phải cột: MessagesService.attachThreads gắn (null nếu chưa ai trả lời).
+  thread?: ThreadSummary | null;
 
   @OneToMany(() => MessageRead, (read) => read.message)
   reads?: Relation<MessageRead[]>;

@@ -7,6 +7,8 @@ export interface ApiUser {
   avatar?: string | null;
   statusEmoji?: string | null;
   statusText?: string | null;
+  // Có giá trị khi người này đã xoá tài khoản (tên đã đổi thành "Deleted user").
+  deletedAt?: string | null;
   // Client tự gắn từ sự kiện presence, backend không trả về.
   online?: boolean;
 }
@@ -23,6 +25,13 @@ export interface ApiMessageReaction {
   userId: string;
   emoji: string;
   createdAt: string;
+}
+
+export interface ThreadSummary {
+  replyCount: number;
+  lastReplyAt: string;
+  // Người viết tin gốc và mọi người đã trả lời.
+  userIds: string[];
 }
 
 export interface ApiMessage {
@@ -43,6 +52,10 @@ export interface ApiMessage {
   replyToId?: string | null;
   // null khi tin gốc đã bị xoá; chỉ có id, sender, type, content (đã cắt ngắn), fileName.
   replyTo?: ApiMessage | null;
+  // Có giá trị khi đây là tin trả lời trong thread; tin ở khung chat chính là null.
+  threadId?: string | null;
+  // Ở tin trả lời, đây là tóm tắt của thread chứa nó.
+  thread?: ThreadSummary | null;
   reads?: ApiMessageRead[];
   reactions?: ApiMessageReaction[];
   mentions?: { userId: string }[];

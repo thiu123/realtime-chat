@@ -26,6 +26,10 @@ export class CreateMessageDto {
   replyToId?: string;
 
   @IsOptional()
+  @IsUUID('all', { message: 'threadId không hợp lệ' })
+  threadId?: string;
+
+  @IsOptional()
   @IsString()
   imageUrl?: string;
 

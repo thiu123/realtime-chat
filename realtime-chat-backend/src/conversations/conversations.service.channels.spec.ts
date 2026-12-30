@@ -501,4 +501,41 @@ describe('ConversationsService: channel', () => {
       ]);
     });
   });
+
+  describe('leaveAllChannels (xoá tài khoản)', () => {
+    const mine = (overrides: Record<string, unknown> = {}) => {
+      const item = channel({
+        participants: [user(ALICE), user(BOB)],
+        ...overrides,
+      });
+      conversationRepository.find.mockResolvedValue([item]);
+      conversationRepository.findOne.mockResolvedValue(item);
+    };
+
+    it('là quản trị viên duy nhất thì từ chối và chưa rời channel nào', async () => {
+      mine();
+      setAdmins(ALICE);
+
+      await expect(service.leaveAllChannels(ALICE)).rejects.toThrow('#design');
+      expect(conversationRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('rời được cả #general', async () => {
+      mine({ name: 'general' });
+      setAdmins();
+
+      await service.leaveAllChannels(ALICE);
+
+      expect(savedMemberIds()).toEqual([BOB]);
+    });
+
+    it('không đụng tới chat 1-1', async () => {
+      mine({ type: ConversationType.DIRECT });
+      setAdmins();
+
+      await service.leaveAllChannels(ALICE);
+
+      expect(conversationRepository.save).not.toHaveBeenCalled();
+    });
+  });
 });

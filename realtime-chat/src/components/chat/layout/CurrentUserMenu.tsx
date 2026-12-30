@@ -2,19 +2,16 @@
 
 import {
   Bell,
-  Camera,
   KeyRound,
   LogOut,
   Monitor,
   Moon,
   Smile,
   Sun,
+  UserPen,
   UserX,
   Volume2,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useRef } from "react";
-
 import { ChatAvatar } from "@/components/chat/shared/ChatAvatar";
 import { StatusDialog } from "@/components/chat/dialogs/StatusDialog";
 import {
@@ -31,10 +28,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useAvatarUpload } from "@/hooks/useAvatarUpload";
+import { useEndSession } from "@/hooks/useEndSession";
 import { logout } from "@/services/auth.service";
-import { useModerationStore } from "@/stores/moderation.store";
-import { useSavedStore } from "@/stores/saved.store";
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -42,26 +37,20 @@ import {
 import type { Theme } from "@/lib/theme";
 import { formatStatus } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth.store";
-import { useChatStore } from "@/stores/chat.store";
-import { useDraftStore } from "@/stores/draft.store";
 import { useNotificationStore } from "@/stores/notification.store";
 import { useThemeStore } from "@/stores/theme.store";
 import { useUiStore } from "@/stores/ui.store";
 
 export function CurrentUserMenu() {
-  const router = useRouter();
   const user = useAuthStore((state) => state.user);
-  const clearAuth = useAuthStore((state) => state.clearAuth);
-  const resetChat = useChatStore((state) => state.reset);
+  const endSession = useEndSession();
   const status = formatStatus(user);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   // Hộp thoại nằm ngoài menu để menu đóng lại thì hộp thoại vẫn còn.
   const setStatusDialogOpen = useUiStore((state) => state.setStatusDialogOpen);
-  const resetUi = useUiStore((state) => state.reset);
+  const setProfileDialogOpen = useUiStore((state) => state.setProfileDialogOpen);
   const setPasswordDialogOpen = useUiStore((state) => state.setPasswordDialogOpen);
   const setBlockedDialogOpen = useUiStore((state) => state.setBlockedDialogOpen);
-  const { isUploading, uploadAvatar } = useAvatarUpload();
 
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
@@ -86,7 +75,7 @@ export function CurrentUserMenu() {
   };
 
   const handleLogout = () => {
-    // Xoá phiên dù báo server được hay không; phải đọc refresh token TRƯỚC khi clearAuth.
+    // Xoá phiên dù báo server được hay không; phải đọc refresh token TRƯỚC khi endSession.
     const { refreshToken } = useAuthStore.getState();
     if (refreshToken) {
       void logout(refreshToken).catch((error: unknown) => {
@@ -94,21 +83,7 @@ export function CurrentUserMenu() {
       });
     }
 
-    clearAuth();
-    // Xoá dữ liệu chat để người đăng nhập sau không thấy chat của người trước.
-    resetChat();
-    useDraftStore.getState().reset();
-    useSavedStore.getState().reset();
-    useModerationStore.getState().reset();
-    resetUi();
-    router.replace("/login");
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-
-    if (file) void uploadAvatar(file);
+    endSession();
   };
 
   return (
@@ -119,7 +94,6 @@ export function CurrentUserMenu() {
           <button
             type="button"
             aria-label="Account menu"
-            aria-busy={isUploading}
             className="relative flex size-9 cursor-pointer items-center justify-center rounded-card transition-opacity duration-[var(--dur-micro)] hover:opacity-85 focus-visible:outline-2 focus-visible:outline-accent"
           >
             <ChatAvatar
@@ -129,12 +103,6 @@ export function CurrentUserMenu() {
               online
               surface="board"
             />
-
-            {isUploading && (
-              <span className="absolute inset-0 m-auto flex size-7 items-center justify-center rounded-md bg-scrim">
-                <span className="size-3.5 animate-spin rounded-full border-2 border-board-type border-t-transparent" />
-              </span>
-            )}
           </button>
         </DropdownMenuTrigger>
 
@@ -161,10 +129,10 @@ export function CurrentUserMenu() {
 
           <DropdownMenuItem
             className="cursor-pointer"
-            onClick={() => fileInputRef.current?.click()}
+            onSelect={() => setProfileDialogOpen(true)}
           >
-            <Camera />
-            Change avatar
+            <UserPen />
+            Edit profile
           </DropdownMenuItem>
 
           <DropdownMenuItem
@@ -249,15 +217,6 @@ export function CurrentUserMenu() {
       </DropdownMenu>
 
       <StatusDialog />
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        aria-label="Choose a new avatar"
-        onChange={handleFileChange}
-        className="hidden"
-      />
     </>
   );
 }

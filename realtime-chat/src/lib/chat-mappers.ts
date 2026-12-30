@@ -5,6 +5,7 @@ import type {
   ApiMessage,
   ApiMessageReaction,
   ApiUser,
+  ConversationKind,
 } from "@/types/api";
 import type {
   Conversation,
@@ -85,6 +86,16 @@ export const groupReactions = (
 export const toMentionedUserIds = (message: ApiMessage): string[] =>
   (message.mentions ?? []).map((mention) => mention.userId);
 
+// Quy tắc phải giống findAllByUserId ở backend, không thì số chưa đọc nhảy sau khi tải lại trang.
+export const isThreadReplyForMe = (
+  message: ApiMessage,
+  conversationType: ConversationKind,
+  currentUserId: string,
+): boolean =>
+  conversationType === "direct" ||
+  toMentionedUserIds(message).includes(currentUserId) ||
+  (message.thread?.userIds.includes(currentUserId) ?? false);
+
 export const toUIMessage = (message: ApiMessage): Message => {
   const readBy = (message.reads ?? []).map((read) => read.userId);
 
@@ -103,6 +114,9 @@ export const toUIMessage = (message: ApiMessage): Message => {
     editedAt: message.editedAt ?? undefined,
     replyToId: message.replyToId ?? undefined,
     replyTo: message.replyTo ? toMessageSnippet(message.replyTo) : undefined,
+    threadId: message.threadId ?? undefined,
+    // Server gắn tóm tắt cả ở tin trả lời, nhưng chỉ tin gốc mới hiện nút mở thread.
+    thread: message.threadId ? undefined : (message.thread ?? undefined),
     readBy,
     // Người gửi luôn nằm trong readBy nên >1 nghĩa là người kia đã đọc.
     read: readBy.length > 1,
@@ -117,12 +131,14 @@ export const toUIUser = (user: ApiUser): User => ({
   avatar: user.avatar ?? "",
   statusEmoji: user.statusEmoji ?? "",
   statusText: user.statusText ?? "",
+  deleted: Boolean(user.deletedAt),
   online: user.online,
 });
 
 export const toMessageSnippet = (message: ApiMessage): MessageSnippet => ({
   id: message.id,
   conversationId: message.conversationId,
+  threadId: message.threadId ?? undefined,
   senderId: message.senderId,
   senderName: message.sender?.name ?? "Someone",
   content: message.content,

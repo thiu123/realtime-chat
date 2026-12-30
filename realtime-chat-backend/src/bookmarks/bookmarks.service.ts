@@ -12,6 +12,7 @@ const BOOKMARKED_MESSAGE_FIELDS = {
   id: true,
   conversationId: true,
   senderId: true,
+  threadId: true,
   type: true,
   content: true,
   fileUrl: true,

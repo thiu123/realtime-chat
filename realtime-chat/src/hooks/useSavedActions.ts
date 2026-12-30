@@ -21,6 +21,7 @@ export async function saveMessage(
     message: {
       id: message.id,
       conversationId,
+      threadId: message.threadId,
       senderId: message.senderId,
       senderName,
       content: message.content ?? "",

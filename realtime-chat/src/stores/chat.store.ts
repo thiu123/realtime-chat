@@ -4,9 +4,10 @@ import {
   formatTime,
   getConversationPreview,
   toMentionedUserIds,
+  isThreadReplyForMe,
   toMessageSnippet,
 } from "@/lib/chat-mappers";
-import type { ApiMessage, ApiUser } from "@/types/api";
+import type { ApiMessage, ApiUser, ThreadSummary } from "@/types/api";
 import type {
   Conversation,
   Message,
@@ -38,6 +39,13 @@ interface ChatState {
   highlightedMessageId: string | null;
   // Đoạn vừa "Mark unread" khi đang mở: không tự đánh dấu đã đọc lại lúc quay lại tab.
   unreadHoldId: string | null;
+  threadRootId: string | null;
+  // Tin gốc đứng đầu, sau đó là các tin trả lời.
+  threadMessages: Message[];
+  threadLoading: boolean;
+  threadError: boolean;
+  // Tin trả lời cần cuộn tới khi thread tải xong.
+  threadTargetId: string | null;
 }
 
 interface ChatActions {
@@ -64,6 +72,13 @@ interface ChatActions {
   setEditingMessageId: (messageId: string | null) => void;
   setReplyingTo: (message: Message | null) => void;
   addMessage: (message: Message) => void;
+  openThread: (rootId: string, targetId?: string) => void;
+  closeThread: () => void;
+  setThreadMessages: (rootId: string, messages: Message[]) => void;
+  setThreadStatus: (status: { loading: boolean; error: boolean }) => void;
+  clearThreadTarget: () => void;
+  addThreadReply: (message: Message) => void;
+  setThreadSummary: (rootId: string, thread?: ThreadSummary) => void;
   applyMessageUpdate: (message: ApiMessage) => void;
   setPinnedMessages: (messages: MessageSnippet[]) => void;
   setJumpTarget: (target: ChatState["jumpTarget"]) => void;
@@ -81,6 +96,13 @@ interface ChatActions {
     userId: string,
     statusEmoji: string,
     statusText: string,
+  ) => void;
+
+  applyUserUpdate: (
+    userId: string,
+    name: string,
+    avatar: string,
+    deleted: boolean,
   ) => void;
 
   applyIncomingMessage: (
@@ -101,6 +123,14 @@ interface ChatActions {
 
   reset: () => void;
 }
+
+const CLOSED_THREAD = {
+  threadRootId: null,
+  threadMessages: [] as Message[],
+  threadLoading: false,
+  threadError: false,
+  threadTargetId: null,
+};
 
 const initialState: ChatState = {
   conversations: [],
@@ -123,6 +153,7 @@ const initialState: ChatState = {
   jumpTarget: null,
   highlightedMessageId: null,
   unreadHoldId: null,
+  ...CLOSED_THREAD,
 };
 
 const sortPinned = (pinned: MessageSnippet[]) =>
@@ -140,7 +171,17 @@ const ACTIVE_CHAT_RESET = {
   pinnedMessages: [] as MessageSnippet[],
   highlightedMessageId: null,
   unreadHoldId: null,
+  ...CLOSED_THREAD,
 };
+
+// Tin gốc có mặt ở cả khung chính lẫn panel thread nên mọi thay đổi phải áp vào cả hai.
+const patchMessages = (
+  state: ChatState,
+  patch: (message: Message) => Message,
+) => ({
+  messages: state.messages.map(patch),
+  threadMessages: state.threadMessages.map(patch),
+});
 
 const patchConversationUser = (
   conversation: Conversation,
@@ -148,6 +189,11 @@ const patchConversationUser = (
   patch: Partial<User>,
 ): Conversation => ({
   ...conversation,
+  // Chat 1-1 lấy tên người kia làm tên đoạn chat.
+  name:
+    conversation.user?.id === userId && patch.name
+      ? patch.name
+      : conversation.name,
   user:
     conversation.user?.id === userId
       ? { ...conversation.user, ...patch }
@@ -182,7 +228,7 @@ const clearUnread = (conversations: Conversation[], conversationId: string) =>
 const patchUser = (
   state: ChatState,
   userId: string,
-  patch: { online?: boolean; statusEmoji?: string; statusText?: string },
+  patch: Partial<User>,
 ) => ({
   conversations: state.conversations.map((conversation) =>
     patchConversationUser(conversation, userId, patch),
@@ -332,11 +378,68 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       return { messages: [...state.messages, message] };
     }),
 
+  openThread: (rootId, targetId) =>
+    set((state) =>
+      rootId === state.threadRootId
+        ? { threadTargetId: targetId ?? null }
+        : {
+            threadRootId: rootId,
+            // Hiện ngay tin gốc đã có trong lúc chờ tải.
+            threadMessages: state.messages.filter(
+              (message) => message.id === rootId,
+            ),
+            threadLoading: true,
+            threadError: false,
+            threadTargetId: targetId ?? null,
+          },
+    ),
+
+  closeThread: () => set(CLOSED_THREAD),
+
+  setThreadMessages: (rootId, messages) =>
+    set((state) => {
+      if (rootId !== state.threadRootId) return state;
+
+      // Trả lời mới có thể tới qua socket trong lúc đang tải: giữ lại, đừng ghi đè.
+      const loaded = new Set(messages.map((message) => message.id));
+      const arrived = state.threadMessages.filter(
+        (message) => !loaded.has(message.id),
+      );
+
+      return {
+        threadMessages: [...messages, ...arrived],
+        threadLoading: false,
+        threadError: false,
+      };
+    }),
+
+  setThreadStatus: ({ loading, error }) =>
+    set({ threadLoading: loading, threadError: error }),
+
+  clearThreadTarget: () => set({ threadTargetId: null }),
+
+  addThreadReply: (message) =>
+    set((state) => {
+      if (message.threadId !== state.threadRootId) return state;
+      if (state.threadMessages.some((item) => item.id === message.id)) {
+        return state;
+      }
+
+      return { threadMessages: [...state.threadMessages, message] };
+    }),
+
+  setThreadSummary: (rootId, thread) =>
+    set((state) =>
+      patchMessages(state, (message) =>
+        message.id === rootId ? { ...message, thread } : message,
+      ),
+    ),
+
   applyMessageUpdate: (updated) =>
     set((state) => {
       if (updated.conversationId !== state.activeConversationId) return state;
 
-      const messages = state.messages.map((message) =>
+      const patched = patchMessages(state, (message) =>
         message.id === updated.id
           ? {
               ...message,
@@ -351,12 +454,12 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       const existing = state.pinnedMessages.find((item) => item.id === updated.id);
       const others = state.pinnedMessages.filter((item) => item.id !== updated.id);
 
-      if (!updated.pinnedAt) return { messages, pinnedMessages: others };
+      if (!updated.pinnedAt) return { ...patched, pinnedMessages: others };
 
       const snippet = toMessageSnippet(updated);
       if (!updated.sender && existing) snippet.senderName = existing.senderName;
 
-      return { messages, pinnedMessages: sortPinned([snippet, ...others]) };
+      return { ...patched, pinnedMessages: sortPinned([snippet, ...others]) };
     }),
 
   setPinnedMessages: (messages) =>
@@ -376,20 +479,28 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
             ? { ...message, replyTo: undefined }
             : message,
         ),
+      ...(state.threadRootId === messageId
+        ? CLOSED_THREAD
+        : {
+            threadMessages: state.threadMessages.filter(
+              (message) => message.id !== messageId,
+            ),
+          }),
       replyingTo: state.replyingTo?.id === messageId ? null : state.replyingTo,
       pinnedMessages: state.pinnedMessages.filter(
-        (message) => message.id !== messageId,
+        (message) =>
+          message.id !== messageId && message.threadId !== messageId,
       ),
       editingMessageId:
         state.editingMessageId === messageId ? null : state.editingMessageId,
     })),
 
   setMessageReactions: (messageId, reactions) =>
-    set((state) => ({
-      messages: state.messages.map((message) =>
+    set((state) =>
+      patchMessages(state, (message) =>
         message.id === messageId ? { ...message, reactions } : message,
       ),
-    })),
+    ),
 
   setUsers: (users) =>
     set((state) => ({
@@ -410,6 +521,23 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
   setUserStatus: (userId, statusEmoji, statusText) =>
     set((state) => patchUser(state, userId, { statusEmoji, statusText })),
 
+  applyUserUpdate: (userId, name, avatar, deleted) =>
+    set((state) => {
+      if (!deleted) return patchUser(state, userId, { name, avatar });
+
+      const patched = patchUser(state, userId, {
+        name,
+        avatar,
+        deleted,
+        statusEmoji: "",
+        statusText: "",
+      });
+      return {
+        ...patched,
+        users: patched.users.filter((user) => user.id !== userId),
+      };
+    }),
+
   applyIncomingMessage: (message, currentUserId, isLookingAtApp = true) =>
     set((state) => {
       const target = state.conversations.find(
@@ -421,17 +549,32 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
       const isUnread =
         message.senderId !== currentUserId &&
         (message.conversationId !== state.activeConversationId ||
-          !isLookingAtApp);
+          !isLookingAtApp) &&
+        (!message.threadId ||
+          isThreadReplyForMe(message, target.type, currentUserId));
 
       const mentionsMe = toMentionedUserIds(message).includes(currentUserId);
 
-      const updated: Conversation = {
+      const counted: Conversation = {
         ...target,
-        lastMessage: getConversationPreview(message),
-        timestamp: formatTime(message.createdAt),
         unreadCount: target.unreadCount + (isUnread ? 1 : 0),
         unreadMentionCount:
           target.unreadMentionCount + (isUnread && mentionsMe ? 1 : 0),
+      };
+
+      // Trả lời trong thread không hiện ở khung chính nên không đổi tin cuối và thứ tự ở sidebar.
+      if (message.threadId) {
+        return {
+          conversations: state.conversations.map((conversation) =>
+            conversation.id === counted.id ? counted : conversation,
+          ),
+        };
+      }
+
+      const updated: Conversation = {
+        ...counted,
+        lastMessage: getConversationPreview(message),
+        timestamp: formatTime(message.createdAt),
       };
 
       return {
@@ -445,8 +588,8 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
     }),
 
   markMessagesRead: (messageIds, readerId) =>
-    set((state) => ({
-      messages: state.messages.map((message) => {
+    set((state) =>
+      patchMessages(state, (message) => {
         const alreadyRead = message.readBy.includes(readerId);
         if (!messageIds.includes(message.id) || alreadyRead) return message;
 
@@ -454,7 +597,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
 
         return { ...message, readBy, read: readBy.length > 1 };
       }),
-    })),
+    ),
 
   markMessagesUnread: (
     conversationId,
@@ -464,7 +607,7 @@ export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
     mentionCount,
   ) =>
     set((state) => ({
-      messages: state.messages.map((message) => {
+      ...patchMessages(state, (message) => {
         if (!messageIds.includes(message.id)) return message;
 
         const readBy = message.readBy.filter((id) => id !== userId);

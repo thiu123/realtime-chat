@@ -12,6 +12,7 @@ export interface SendMessagePayload {
   content?: string;
   type?: MessageType;
   replyToId?: string;
+  threadId?: string;
   imageUrl?: string;
   fileUrl?: string;
   fileName?: string;

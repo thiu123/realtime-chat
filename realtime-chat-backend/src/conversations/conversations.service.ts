@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { isUUID } from 'class-validator';
-import { In, Not, Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
 
 import { Message } from '../messages/entities/message.entity';
 import { User } from '../users/entities/user.entity';
@@ -60,7 +60,7 @@ export class ConversationsService implements OnModuleInit {
     }
 
     const users = await this.userRepository.find({
-      where: { id: In([userId, participantId]) },
+      where: { id: In([userId, participantId]), deletedAt: IsNull() },
     });
     if (users.length !== 2) {
       throw new NotFoundException('Không tìm thấy người dùng');
@@ -87,11 +87,20 @@ export class ConversationsService implements OnModuleInit {
       relations: { reads: true, mentions: true },
     });
 
+    const unreadMessages = messagesFromOthers.filter(
+      (message) => !message.isReadBy(userId),
+    );
+    const myThreadIds = await this.findJoinedThreadIds(unreadMessages, userId);
+
     for (const conversation of conversations) {
-      const unread = messagesFromOthers.filter(
+      // Trong channel, trả lời ở thread không liên quan tới mình thì không tính là chưa đọc.
+      const unread = unreadMessages.filter(
         (message) =>
           message.conversationId === conversation.id &&
-          !message.isReadBy(userId),
+          (!message.threadId ||
+            conversation.type === ConversationType.DIRECT ||
+            message.isMentioning(userId) ||
+            myThreadIds.has(message.threadId)),
       );
       conversation.unreadCount = unread.length;
       conversation.unreadMentionCount = unread.filter((message) =>
@@ -100,6 +109,28 @@ export class ConversationsService implements OnModuleInit {
     }
 
     return conversations;
+  }
+
+  // Thread mà mình viết tin gốc hoặc đã trả lời; quy tắc phải giống isThreadReplyForMe ở frontend.
+  private async findJoinedThreadIds(messages: Message[], userId: string) {
+    const threadIds = [
+      ...new Set(
+        messages
+          .map((message) => message.threadId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (threadIds.length === 0) return new Set<string>();
+
+    const mine = await this.messageRepository.find({
+      where: [
+        { id: In(threadIds), senderId: userId },
+        { threadId: In(threadIds), senderId: userId },
+      ],
+      select: { id: true, threadId: true },
+    });
+
+    return new Set(mine.map((message) => message.threadId ?? message.id));
   }
 
   async findIdsByUserId(userId: string) {
@@ -210,7 +241,7 @@ export class ConversationsService implements OnModuleInit {
 
     const memberIds = [...new Set([userId, ...(dto.memberIds ?? [])])];
     const members = await this.userRepository.find({
-      where: { id: In(memberIds) },
+      where: { id: In(memberIds), deletedAt: IsNull() },
     });
     if (members.length !== memberIds.length) {
       throw new NotFoundException('Không tìm thấy người dùng');
@@ -291,6 +322,37 @@ export class ConversationsService implements OnModuleInit {
     this.events.emitUpdated(await this.findOne(conversationId));
 
     return { message: 'Đã rời channel' };
+  }
+
+  // Dùng khi xoá tài khoản nên rời được cả #general; chat 1-1 thì giữ lại cho người kia.
+  async leaveAllChannels(userId: string) {
+    const conversations = await this.findConversationsOfUser(userId);
+    const channels = conversations.filter(
+      (conversation) => conversation.type === ConversationType.CHANNEL,
+    );
+
+    // Kiểm tra hết trước khi rời, để bị từ chối thì chưa có gì thay đổi.
+    const blocking = channels.filter(
+      ({ adminIds }) => adminIds?.length === 1 && adminIds[0] === userId,
+    );
+    if (blocking.length > 0) {
+      const names = blocking.map((channel) => `#${channel.name}`).join(', ');
+      throw new BadRequestException(
+        `Bạn là quản trị viên duy nhất của ${names}: hãy chỉ định thêm quản trị viên khác hoặc xoá channel trước`,
+      );
+    }
+
+    for (const { id } of channels) {
+      const channel = await this.loadChannelWithMembers(id);
+      channel.participants = channel.participants.filter(
+        (m) => m.id !== userId,
+      );
+      await this.conversationRepository.save(channel);
+      await this.adminRepository.delete({ conversationId: id, userId });
+
+      this.events.emitRemoved({ conversationId: id, userIds: [userId] });
+      this.events.emitUpdated(await this.findOne(id));
+    }
   }
 
   async addMembers(userId: string, conversationId: string, dto: AddMembersDto) {
@@ -487,7 +549,9 @@ export class ConversationsService implements OnModuleInit {
       return;
     }
 
-    const users = await this.userRepository.find();
+    const users = await this.userRepository.find({
+      where: { deletedAt: IsNull() },
+    });
     await this.conversationRepository.save(
       this.conversationRepository.create({
         type: ConversationType.CHANNEL,
@@ -540,7 +604,7 @@ export class ConversationsService implements OnModuleInit {
     }
 
     const users = await this.userRepository.find({
-      where: { id: In(userIds) },
+      where: { id: In(userIds), deletedAt: IsNull() },
     });
     if (users.length !== userIds.length) {
       throw new NotFoundException('Không tìm thấy người dùng');

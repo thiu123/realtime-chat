@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 
 import { CreateUserDto } from '../users/dto/create-user.dto';
@@ -6,6 +14,7 @@ import type { User } from '../users/entities/user.entity';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -43,6 +52,12 @@ export class AuthController {
   @Patch('password')
   changePassword(@CurrentUser() user: User, @Body() dto: ChangePasswordDto) {
     return this.authService.changePassword(user.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Delete('account')
+  deleteAccount(@CurrentUser() user: User, @Body() dto: DeleteAccountDto) {
+    return this.authService.deleteAccount(user.id, dto);
   }
 
   @UseGuards(JwtAuthGuard)

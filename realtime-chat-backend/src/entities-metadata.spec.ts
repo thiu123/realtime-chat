@@ -65,6 +65,7 @@ describe('Entity metadata', () => {
         'pinned_at',
         'pinned_by_id',
         'edited_at',
+        'thread_id',
       ]),
     );
   });

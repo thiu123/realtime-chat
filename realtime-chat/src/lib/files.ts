@@ -1,10 +1,39 @@
-export function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error("Không đọc được file ảnh"));
-    reader.readAsDataURL(file);
-  });
+const AVATAR_SIZE = 256;
+
+// Cắt vuông và thu nhỏ trước khi tải lên, vì avatar hiện ở mọi dòng tin mà ảnh gốc có thể nặng vài MB.
+export async function shrinkAvatar(file: File): Promise<File> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error("That file isn’t an image we can read.");
+  }
+
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = AVATAR_SIZE;
+  canvas.height = AVATAR_SIZE;
+  canvas
+    .getContext("2d")
+    ?.drawImage(
+      bitmap,
+      (bitmap.width - side) / 2,
+      (bitmap.height - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      AVATAR_SIZE,
+      AVATAR_SIZE,
+    );
+  bitmap.close();
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/png"),
+  );
+  if (!blob) throw new Error("Couldn’t process that image.");
+
+  return new File([blob], "avatar.png", { type: "image/png" });
 }
 
 // Khớp giới hạn của backend; kiểm tra trước ở client để khỏi tải lên rồi mới bị từ chối.

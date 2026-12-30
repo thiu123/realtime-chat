@@ -17,6 +17,7 @@ import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import { REFRESH_REUSE_GRACE_MS, REFRESH_TOKEN_TTL_MS } from './auth.constants';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
@@ -139,8 +140,29 @@ export class AuthService {
     return this.buildAuthResponse(publicUser);
   }
 
-  validateUser(userId: string) {
-    return this.usersService.findById(userId);
+  async deleteAccount(userId: string, dto: DeleteAccountDto) {
+    const user = await this.usersService.findByIdWithPassword(userId);
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+
+    // Trả 400 chứ không phải 401, cùng lý do với changePassword.
+    if (!(await bcrypt.compare(dto.password, user.password))) {
+      throw new BadRequestException('Mật khẩu không đúng');
+    }
+
+    // Rời channel trước: lỗi giữa chừng thì tài khoản vẫn còn để thử lại.
+    await this.conversationsService.leaveAllChannels(userId);
+    await this.usersService.anonymize(userId);
+
+    return { message: 'Đã xoá tài khoản' };
+  }
+
+  // Token còn hạn của tài khoản đã xoá cũng bị từ chối, cả REST lẫn WebSocket.
+  async validateUser(userId: string) {
+    const user = await this.usersService.findById(userId);
+
+    return user && !user.deletedAt ? user : null;
   }
 
   private revokeAllRefreshTokens(userId: string) {

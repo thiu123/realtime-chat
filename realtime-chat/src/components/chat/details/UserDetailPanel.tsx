@@ -168,7 +168,7 @@ export function UserDetailPanel() {
         </div>
 
         <SharedPhotos />
-        <SafetyActions key={user.id} />
+        {!user.deleted && <SafetyActions key={user.id} />}
       </div>
     </div>
   );

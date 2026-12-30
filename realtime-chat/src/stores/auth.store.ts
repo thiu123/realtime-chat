@@ -16,7 +16,7 @@ interface AuthActions {
   setTokens: (token: string, refreshToken: string) => void;
   clearAuth: () => void;
   setHasHydrated: (hasHydrated: boolean) => void;
-  updateAvatar: (avatarUrl: string) => void;
+  updateProfile: (name: string, avatar: string) => void;
   updateStatus: (statusEmoji: string, statusText: string) => void;
 }
 
@@ -42,9 +42,9 @@ export const useAuthStore = create<AuthStore>()(
         set({ user: null, accessToken: null, refreshToken: null });
       },
 
-      updateAvatar: (avatarUrl) =>
+      updateProfile: (name, avatar) =>
         set((state) => ({
-          user: state.user ? { ...state.user, avatar: avatarUrl } : null,
+          user: state.user ? { ...state.user, name, avatar } : null,
         })),
 
       updateStatus: (statusEmoji, statusText) =>

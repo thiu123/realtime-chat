@@ -55,7 +55,11 @@ export function PinnedMessagesDialog() {
                 snippet={snippet}
                 onOpen={() => {
                   setOpen(false);
-                  jumpToMessage(snippet.conversationId, snippet.id);
+                  jumpToMessage(
+                    snippet.conversationId,
+                    snippet.id,
+                    snippet.threadId,
+                  );
                 }}
                 removeLabel="Unpin"
                 onRemove={() => void handleUnpin(snippet.id)}

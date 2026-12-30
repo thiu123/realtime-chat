@@ -26,6 +26,7 @@ export const markMessageUnread = (messageId: string) =>
 
 export interface MessageExtras {
   replyToId?: string;
+  threadId?: string;
   imageUrl?: string;
   fileUrl?: string;
   fileName?: string;

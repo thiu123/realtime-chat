@@ -8,6 +8,7 @@ import type {
   CallEndReason,
   CallSignalData,
   MessageType,
+  ThreadSummary,
 } from "@/types/api";
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL;
@@ -42,6 +43,7 @@ export const SOCKET_EVENTS = {
   messagesRead: "messagesRead",
   messagesUnread: "messagesUnread",
   userStatusUpdate: "userStatusUpdate",
+  userUpdated: "userUpdated",
   conversationUpdated: "conversationUpdated",
   conversationRemoved: "conversationRemoved",
   incomingCall: "incomingCall",
@@ -55,7 +57,12 @@ interface ServerEventPayloads {
   "presence:list": { onlineUserIds: string[] };
   newMessage: ApiMessage;
   messageUpdated: ApiMessage;
-  messageDeleted: { messageId: string };
+  // Tin bị xoá nằm trong thread thì kèm threadId và tóm tắt mới (null nếu không còn trả lời).
+  messageDeleted: {
+    messageId: string;
+    threadId: string | null;
+    thread: ThreadSummary | null;
+  };
   // Luôn kèm TOÀN BỘ reaction hiện có của tin, không phải phần vừa đổi.
   reactionUpdated: {
     conversationId: string;
@@ -72,6 +79,13 @@ interface ServerEventPayloads {
     mentionCount: number;
   };
   userStatusUpdate: { userId: string; statusEmoji: string; statusText: string };
+  // Ai đó đổi tên / ảnh đại diện, hoặc xoá tài khoản (deleted).
+  userUpdated: {
+    userId: string;
+    name: string;
+    avatar: string | null;
+    deleted: boolean;
+  };
   // Channel được tạo, đổi tên / mô tả hoặc đổi thành viên; không kèm unreadCount.
   conversationUpdated: ApiConversation;
   // Mình rời / bị xoá khỏi channel, hoặc channel bị xoá.
@@ -156,6 +170,7 @@ class ChatSocket {
     content: string;
     type: MessageType;
     replyToId?: string;
+    threadId?: string;
     imageUrl?: string;
     fileUrl?: string;
     fileName?: string;

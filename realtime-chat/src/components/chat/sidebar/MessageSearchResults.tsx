@@ -27,7 +27,9 @@ function MessageSearchResultItem({ result }: { result: MessageSnippet }) {
   return (
     <button
       type="button"
-      onClick={() => jumpToMessage(result.conversationId, result.id)}
+      onClick={() =>
+        jumpToMessage(result.conversationId, result.id, result.threadId)
+      }
       className="flex w-full cursor-pointer flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors duration-[var(--dur-micro)] hover:bg-board-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
       <span className="flex items-baseline justify-between gap-2 text-xs text-board-muted">

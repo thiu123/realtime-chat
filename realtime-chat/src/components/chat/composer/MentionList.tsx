@@ -5,8 +5,8 @@ import { insertMention, useMentionSuggestions } from "@/hooks/useMentions";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui.store";
 
-export function MentionList() {
-  const members = useMentionSuggestions();
+export function MentionList({ draftKey }: { draftKey: string }) {
+  const members = useMentionSuggestions(draftKey);
   const activeIndex = useUiStore((state) => state.mention?.index ?? 0);
   const setMentionIndex = useUiStore((state) => state.setMentionIndex);
 

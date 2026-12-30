@@ -31,3 +31,7 @@ export const changePassword = async (payload: {
   const response = await api.patch<AuthResponse>("/auth/password", payload);
   return response.data;
 };
+
+export const deleteAccount = async (password: string): Promise<void> => {
+  await api.delete("/auth/account", { data: { password } });
+};

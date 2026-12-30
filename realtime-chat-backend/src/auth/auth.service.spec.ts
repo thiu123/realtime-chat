@@ -29,10 +29,12 @@ describe('AuthService: refresh token và đổi mật khẩu', () => {
     findOne: jest.fn(),
     findByIdWithPassword: jest.fn(),
     updatePassword: jest.fn(),
+    anonymize: jest.fn(),
   };
   const jwtService = { sign: jest.fn(() => 'access-token') };
   const conversationsService = {
     joinDefaultChannel: jest.fn().mockResolvedValue(undefined),
+    leaveAllChannels: jest.fn(),
   };
   const refreshRepository = {
     findOne: jest.fn(),
@@ -171,6 +173,53 @@ describe('AuthService: refresh token và đổi mật khẩu', () => {
         { tokenHash: sha256('abc'), revokedAt: expect.anything() as unknown },
         { revokedAt: expect.any(Date) as Date },
       );
+    });
+  });
+
+  describe('deleteAccount', () => {
+    beforeEach(async () => {
+      usersService.findByIdWithPassword.mockResolvedValue({
+        ...USER,
+        password: await bcrypt.hash('matkhau', 4),
+      });
+    });
+
+    it('sai mật khẩu thì 400 và không đổi gì', async () => {
+      await expect(
+        service.deleteAccount(USER.id, { password: 'sai' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(conversationsService.leaveAllChannels).not.toHaveBeenCalled();
+      expect(usersService.anonymize).not.toHaveBeenCalled();
+    });
+
+    it('không rời được channel thì tài khoản còn nguyên', async () => {
+      conversationsService.leaveAllChannels.mockRejectedValue(
+        new BadRequestException(),
+      );
+
+      await expect(
+        service.deleteAccount(USER.id, { password: 'matkhau' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(usersService.anonymize).not.toHaveBeenCalled();
+    });
+
+    it('đúng mật khẩu thì rời channel và ẩn danh', async () => {
+      await service.deleteAccount(USER.id, { password: 'matkhau' });
+
+      expect(conversationsService.leaveAllChannels).toHaveBeenCalledWith(
+        USER.id,
+      );
+      expect(usersService.anonymize).toHaveBeenCalledWith(USER.id);
+    });
+
+    it('token của tài khoản đã xoá không còn dùng được', async () => {
+      usersService.findById.mockResolvedValue({
+        ...USER,
+        deletedAt: new Date(),
+      });
+
+      await expect(service.validateUser(USER.id)).resolves.toBeNull();
     });
   });
 

@@ -31,6 +31,15 @@ export class User {
   @Column({ name: 'status_text', type: 'varchar', length: 100, nullable: true })
   statusText!: string | null;
 
+  // Cố ý không dùng @DeleteDateColumn: TypeORM sẽ tự ẩn user này khỏi participants / sender của chat cũ.
+  @Column({
+    name: 'deleted_at',
+    type: 'datetime',
+    precision: 3,
+    nullable: true,
+  })
+  deletedAt!: Date | null;
+
   @CreateDateColumn({
     name: 'created_at',
     type: 'datetime',

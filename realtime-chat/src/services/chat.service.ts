@@ -134,13 +134,18 @@ export const getMessages = async (
   return response.data;
 };
 
-export const updateUserAvatar = async (
+// Phần tử đầu là tin gốc, sau đó là các tin trả lời cũ -> mới.
+export const getThread = async (rootId: string): Promise<ApiMessage[]> => {
+  const response = await api.get<ApiMessage[]>(`/messages/${rootId}/thread`);
+  return response.data;
+};
+
+// avatar là đường dẫn uploadFile trả về; chuỗi rỗng để gỡ ảnh.
+export const updateUserProfile = async (
   userId: string,
-  avatarBase64: string,
+  changes: { name?: string; avatar?: string },
 ): Promise<ApiUser> => {
-  const response = await api.patch<ApiUser>(`/users/${userId}/avatar`, {
-    avatar: avatarBase64,
-  });
+  const response = await api.patch<ApiUser>(`/users/${userId}`, changes);
   return response.data;
 };
 

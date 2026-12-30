@@ -11,6 +11,16 @@ function getDateLabel(date: Date): string {
   return format(date, "MMM d, yyyy");
 }
 
+export const formatReplyCount = (count: number): string =>
+  count === 1 ? "1 reply" : `${count} replies`;
+
+export function formatLastReply(isoDate: string): string {
+  const date = new Date(isoDate);
+  return isToday(date)
+    ? `today at ${format(date, "HH:mm")}`
+    : format(date, "MMM d 'at' HH:mm");
+}
+
 export function layoutMessages(
   messages: Message[],
   currentUserId: string,

@@ -7,6 +7,7 @@ import {
   Copy,
   Flag,
   Mail,
+  MessageSquareText,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -34,6 +35,7 @@ import {
 } from "@/hooks/useChatActions";
 import { useChatParticipants } from "@/hooks/useChatParticipants";
 import { saveMessage, unsaveMessage } from "@/hooks/useSavedActions";
+import { openThread } from "@/hooks/useThread";
 import { QUICK_REACTIONS } from "@/lib/emojis";
 import { getErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -101,7 +103,11 @@ export function MessageActions({ message }: { message: Message }) {
     >
       {confirming ? (
         <>
-          <span className="px-2 text-sm text-ink">Delete this message?</span>
+          <span className="px-2 text-sm text-ink">
+            {message.thread
+              ? "Delete this message and its replies?"
+              : "Delete this message?"}
+          </span>
           <Button
             variant="outline"
             size="sm"
@@ -146,16 +152,31 @@ export function MessageActions({ message }: { message: Message }) {
             </Button>
           </ReactionPicker>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title="Reply"
-            aria-label="Reply"
-            onClick={() => setReplyingTo(message)}
-            className="[@media(pointer:coarse)]:size-11"
-          >
-            <Reply />
-          </Button>
+          {!message.threadId && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Reply"
+                aria-label="Reply"
+                onClick={() => setReplyingTo(message)}
+                className="[@media(pointer:coarse)]:size-11"
+              >
+                <Reply />
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Reply in thread"
+                aria-label="Reply in thread"
+                onClick={() => openThread(message.id)}
+                className="[@media(pointer:coarse)]:size-11"
+              >
+                <MessageSquareText />
+              </Button>
+            </>
+          )}
 
           {message.content && (
             <Button
@@ -220,18 +241,20 @@ export function MessageActions({ message }: { message: Message }) {
 
               {!isMine && (
                 <>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onSelect={() =>
-                      void run(
-                        () => markMessageUnread(message.id),
-                        "Couldn’t mark as unread. Try again.",
-                      )
-                    }
-                  >
-                    <Mail />
-                    Mark unread
-                  </DropdownMenuItem>
+                  {!message.threadId && (
+                    <DropdownMenuItem
+                      className="cursor-pointer"
+                      onSelect={() =>
+                        void run(
+                          () => markMessageUnread(message.id),
+                          "Couldn’t mark as unread. Try again.",
+                        )
+                      }
+                    >
+                      <Mail />
+                      Mark unread
+                    </DropdownMenuItem>
+                  )}
 
                   <DropdownMenuSeparator />
 

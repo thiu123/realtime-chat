@@ -19,6 +19,7 @@ import {
 import { MessagesService } from '../messages/messages.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { UpdateStatusDto } from '../users/dto/update-status.dto';
+import { UserEvents } from '../users/user-events';
 import { UsersService } from '../users/users.service';
 import type {
   ChatServer,
@@ -61,6 +62,7 @@ export class ChatGateway
     private readonly wsAuthService: WsAuthService,
     private readonly moderationService: ModerationService,
     private readonly conversationEvents: ConversationEvents,
+    private readonly userEvents: UserEvents,
   ) {}
 
   // Middleware chạy trước khi kết nối được thiết lập, nên token sai thì client không connect được.
@@ -82,6 +84,19 @@ export class ChatGateway
       this.server.to(rooms).emit('conversationRemoved', { conversationId });
       // Rời luôn room của đoạn chat để socket không còn nhận tin của channel này.
       this.server.in(rooms).socketsLeave(conversationId);
+    });
+
+    this.userEvents.onUpdated((user) => {
+      this.server.emit('userUpdated', {
+        userId: user.id,
+        name: user.name,
+        avatar: user.avatar,
+        deleted: Boolean(user.deletedAt),
+      });
+
+      if (user.deletedAt) {
+        this.server.in(getUserRoom(user.id)).disconnectSockets(true);
+      }
     });
 
     server.use((socket, next) => {
@@ -228,6 +243,9 @@ export class ChatGateway
             )
           : [];
       for (const other of otherParticipants) {
+        if (other.deletedAt) {
+          return { status: 'error', message: 'Tài khoản này đã bị xoá' };
+        }
         if (await this.moderationService.isBlockedBetween(senderId, other.id)) {
           return {
             status: 'error',
@@ -238,10 +256,13 @@ export class ChatGateway
 
       const message = await this.messagesService.create(senderId, payload);
 
-      await this.conversationsService.updateLastMessage(
-        payload.conversationId,
-        message.id,
-      );
+      // Trả lời trong thread không hiện ở khung chat chính nên không đổi tin cuối ở sidebar.
+      if (!message.threadId) {
+        await this.conversationsService.updateLastMessage(
+          payload.conversationId,
+          message.id,
+        );
+      }
 
       this.emitToParticipants(conversation, 'newMessage', message);
 
@@ -316,14 +337,13 @@ export class ChatGateway
         conversation,
         senderId,
       );
-      const { conversationId } = await this.messagesService.remove(
-        target.id,
-        senderId,
-        asModerator,
-      );
+      const { conversationId, threadId, thread } =
+        await this.messagesService.remove(target.id, senderId, asModerator);
 
       this.server.to(conversationId).emit('messageDeleted', {
         messageId: payload.messageId,
+        threadId,
+        thread,
       });
 
       return { status: 'deleted', messageId: payload.messageId };

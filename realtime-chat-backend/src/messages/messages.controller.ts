@@ -71,6 +71,16 @@ export class MessagesController {
     return { messages };
   }
 
+  @Get(':id/thread')
+  async findThread(@Param('id') id: string, @CurrentUser() user: User) {
+    const root = await this.messagesService.findOne(id);
+    await this.conversationsService.findOneForUser(
+      root.conversationId,
+      user.id,
+    );
+    return this.messagesService.findThread(id);
+  }
+
   @Get(':id')
   async findOne(@Param('id') id: string, @CurrentUser() user: User) {
     const message = await this.messagesService.findOne(id);

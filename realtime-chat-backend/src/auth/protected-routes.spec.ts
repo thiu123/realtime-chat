@@ -42,10 +42,9 @@ describe('Route REST cần đăng nhập', () => {
     findAll: jest.fn().mockResolvedValue([]),
     findOne: jest.fn(),
     update: jest.fn().mockResolvedValue({}),
-    remove: jest.fn(),
     // Giữ logic thật của assertIsSelf vì đó chính là thứ cần kiểm tra.
     assertIsSelf: (target: string, current: string) =>
-      new UsersService({} as never).assertIsSelf(target, current),
+      new UsersService({} as never, {} as never).assertIsSelf(target, current),
   };
   const conversationsService = {
     findAllByUserId: jest.fn().mockResolvedValue([]),
@@ -193,6 +192,13 @@ describe('Route REST cần đăng nhập', () => {
       .expect(403);
 
     expect(usersService.update).not.toHaveBeenCalled();
+  });
+
+  it('không còn route xoá thẳng user (phải qua DELETE /auth/account)', async () => {
+    await request(app.getHttpServer())
+      .delete(`/users/${ALICE.id}`)
+      .set(auth())
+      .expect(404);
   });
 
   it('sửa được chính mình', async () => {

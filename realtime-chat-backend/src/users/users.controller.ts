@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Patch,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
 
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -48,11 +40,5 @@ export class UsersController {
   ) {
     this.usersService.assertIsSelf(id, user.id);
     return this.usersService.update(id, { avatar: body.avatar });
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string, @CurrentUser() user: User) {
-    this.usersService.assertIsSelf(id, user.id);
-    return this.usersService.remove(id);
   }
 }

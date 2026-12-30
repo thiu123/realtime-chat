@@ -30,7 +30,7 @@ import {
 } from "@/lib/files";
 import { uploadFile } from "@/services/chat.service";
 import { useChatStore } from "@/stores/chat.store";
-import { useActiveDraft, useDraftStore } from "@/stores/draft.store";
+import { getDraftKey, useDraftStore } from "@/stores/draft.store";
 import { selectIsBlocked, useModerationStore } from "@/stores/moderation.store";
 import { useUiStore } from "@/stores/ui.store";
 
@@ -80,7 +80,18 @@ function BlockedNotice() {
   );
 }
 
-export function MessageInput() {
+function DeletedUserNotice() {
+  return (
+    <div className="shrink-0 px-5 pt-1 pb-3">
+      <p className="rounded-card border border-rule-2 bg-cotton px-4 py-3 text-sm text-ink">
+        This person deleted their account, so you can’t message them anymore.
+      </p>
+    </div>
+  );
+}
+
+// Không có threadId là ô soạn của khung chat chính.
+export function MessageInput({ threadId }: { threadId?: string }) {
   const { me, other, conversation, findMember } = useChatParticipants();
   const { sendMessage, setTyping } = useChatActions();
   const recipientName = other
@@ -88,20 +99,29 @@ export function MessageInput() {
     : conversation
       ? `#${conversation.name}`
       : "";
+  const label = threadId ? "Reply in thread" : `Message ${recipientName}`;
 
   const conversationId = useChatStore((state) => state.activeConversationId);
-  const text = useActiveDraft();
+  const draftKey = getDraftKey(conversationId, threadId);
+  const text = useDraftStore((state) => state.drafts[draftKey] ?? "");
   const setDraft = useDraftStore((state) => state.setDraft);
-  const setText = (value: string) => setDraft(conversationId, value);
+  const setText = (value: string) => setDraft(draftKey, value);
 
   const isBlocked = useModerationStore(selectIsBlocked(other?.id));
 
-  const isEditing = useChatStore((state) => state.editingMessageId !== null);
+  const isEditing = useChatStore((state) =>
+    (threadId ? state.threadMessages : state.messages).some(
+      (message) =>
+        message.id === state.editingMessageId && message.threadId === threadId,
+    ),
+  );
   const setEditingMessageId = useChatStore(
     (state) => state.setEditingMessageId,
   );
 
-  const replyingTo = useChatStore((state) => state.replyingTo);
+  const replyingTo = useChatStore((state) =>
+    threadId ? null : state.replyingTo,
+  );
   const setReplyingTo = useChatStore((state) => state.setReplyingTo);
   const replyingToId = replyingTo?.id;
 
@@ -113,7 +133,7 @@ export function MessageInput() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
 
-  const mentionSuggestions = useMentionSuggestions();
+  const mentionSuggestions = useMentionSuggestions(draftKey);
   const mentionIndex = useUiStore((state) => state.mention?.index ?? 0);
   const setMention = useUiStore((state) => state.setMention);
   const setMentionIndex = useUiStore((state) => state.setMentionIndex);
@@ -121,7 +141,9 @@ export function MessageInput() {
 
   useEffect(() => () => setMention(null), [setMention]);
 
-  const { handleInputChange, stopTyping } = useTypingNotifier(setTyping);
+  const { handleInputChange, stopTyping } = useTypingNotifier(
+    threadId ? undefined : setTyping,
+  );
 
   useEffect(() => {
     const abortRef = uploadAbortRef;
@@ -141,6 +163,10 @@ export function MessageInput() {
     if (replyingToId) textareaRef.current?.focus();
   }, [replyingToId]);
 
+  useEffect(() => {
+    if (threadId) textareaRef.current?.focus();
+  }, [threadId]);
+
   const canSend = Boolean((text.trim() || attachment) && !pendingUpload);
 
   const handleSend = async () => {
@@ -154,7 +180,7 @@ export function MessageInput() {
     setText("");
     setMention(null);
     setAttachment(null);
-    setReplyingTo(null);
+    if (!threadId) setReplyingTo(null);
     setError("");
     stopTyping();
 
@@ -162,25 +188,29 @@ export function MessageInput() {
       if (sending?.kind === "image") {
         await sendMessage(content, "image", {
           replyToId,
+          threadId,
           imageUrl: sending.url,
         });
       } else if (sending) {
         await sendMessage(content, "file", {
           replyToId,
+          threadId,
           fileUrl: sending.url,
           fileName: sending.name,
           fileSize: sending.size,
         });
       } else {
-        await sendMessage(content, "text", { replyToId });
+        await sendMessage(content, "text", { replyToId, threadId });
       }
     } catch (caught) {
       // Chỉ trả chữ lại nếu người dùng chưa gõ gì mới, không thì đè lên chữ của họ.
-      if (!useDraftStore.getState().drafts[conversationId]) {
-        setDraft(conversationId, content);
+      if (!useDraftStore.getState().drafts[draftKey]) {
+        setDraft(draftKey, content);
       }
       setAttachment((current) => current ?? sending);
-      if (!useChatStore.getState().replyingTo) setReplyingTo(replyTo);
+      if (replyTo && !useChatStore.getState().replyingTo) {
+        setReplyingTo(replyTo);
+      }
       setError(
         caught instanceof Error ? caught.message : "Couldn’t send your message.",
       );
@@ -188,14 +218,14 @@ export function MessageInput() {
   };
 
   const editLastOwnMessage = () => {
-    const lastOwn = useChatStore
-      .getState()
-      .messages.findLast(
-        (message) =>
-          message.senderId === me?.id &&
-          !message.imageUrl &&
-          Boolean(message.content),
-      );
+    const { messages, threadMessages } = useChatStore.getState();
+    const lastOwn = (threadId ? threadMessages : messages).findLast(
+      (message) =>
+        message.threadId === threadId &&
+        message.senderId === me?.id &&
+        !message.imageUrl &&
+        Boolean(message.content),
+    );
     if (!lastOwn) return false;
 
     setEditingMessageId(lastOwn.id);
@@ -322,19 +352,20 @@ export function MessageInput() {
     void attachFiles(files);
   };
 
-  const isDraggingFile = useFileDrop((files) => {
-    if (isBlocked) return;
+  const isDraggingFile = useFileDrop(Boolean(threadId), (files) => {
+    if (isBlocked || other?.deleted) return;
 
     textareaRef.current?.focus();
     void attachFiles(files);
   });
 
+  if (other?.deleted) return <DeletedUserNotice />;
   if (isBlocked) return <BlockedNotice />;
 
   return (
     <div className="shrink-0 px-5 pt-1 pb-3">
       <div className="relative rounded-card border border-rule-2 bg-cotton transition-colors duration-[var(--dur-micro)] focus-within:border-muted has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus">
-        <MentionList />
+        <MentionList draftKey={draftKey} />
 
         {isDraggingFile && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-card border-2 border-dashed border-accent bg-cotton text-sm font-semibold text-ink">
@@ -391,7 +422,7 @@ export function MessageInput() {
           value={text}
           name="message"
           rows={2}
-          aria-label={`Message ${recipientName}`}
+          aria-label={label}
           aria-keyshortcuts="ArrowUp"
           aria-controls={mentionOpen ? "mention-list" : undefined}
           aria-activedescendant={
@@ -400,19 +431,19 @@ export function MessageInput() {
           placeholder={
             attachment || pendingUpload
               ? "Add a caption (optional)"
-              : `Message ${recipientName}`
+              : label
           }
           onChange={(event) => {
             setText(event.target.value);
             handleInputChange(event.target.value);
-            updateMentionQuery(event.target);
+            updateMentionQuery(draftKey, event.target);
           }}
           onSelect={(event) => {
             // Chỉ đóng khi con trỏ rời khỏi đoạn "@..."; mở lại ở đây thì Esc sẽ vô hiệu.
             const { mention } = useUiStore.getState();
             const end = mention && mention.start + 1 + mention.query.length;
             if (mention && event.currentTarget.selectionStart !== end) {
-              updateMentionQuery(event.currentTarget);
+              updateMentionQuery(draftKey, event.currentTarget);
             }
           }}
           onKeyDown={handleKeyDown}
@@ -470,9 +501,11 @@ export function MessageInput() {
           </div>
 
           <div className="flex items-center gap-3">
-            <p className="hidden text-xs text-muted sm:block">
-              Enter to send, Shift+Enter for a new line, ↑ to edit
-            </p>
+            {!threadId && (
+              <p className="hidden text-xs text-muted sm:block">
+                Enter to send, Shift+Enter for a new line, ↑ to edit
+              </p>
+            )}
 
             <Button
               onClick={() => void handleSend()}
@@ -494,7 +527,7 @@ export function MessageInput() {
         </p>
       )}
 
-      <TypingIndicator />
+      {!threadId && <TypingIndicator />}
     </div>
   );
 }

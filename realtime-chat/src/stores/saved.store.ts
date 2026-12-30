@@ -29,7 +29,10 @@ export const useSavedStore = create<SavedState & SavedActions>((set) => ({
 
   removeItem: (messageId) =>
     set((state) => ({
-      items: state.items.filter((item) => item.messageId !== messageId),
+      items: state.items.filter(
+        (item) =>
+          item.messageId !== messageId && item.message.threadId !== messageId,
+      ),
     })),
 
   patchContent: (messageId, content) =>

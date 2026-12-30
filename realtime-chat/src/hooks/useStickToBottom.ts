@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import { useAuthStore } from "@/stores/auth.store";
-import { useChatStore } from "@/stores/chat.store";
+import type { Message } from "@/types/chat";
 
 const STICK_TO_BOTTOM_PX = 160;
 
 // Tin do mình gửi thì luôn cuộn xuống; tin cũ chèn lên đầu thì không cuộn (vị trí do useOlderMessages giữ).
-export function useStickToBottom(scrollRef: RefObject<HTMLDivElement | null>) {
-  const messages = useChatStore((state) => state.messages);
+export function useStickToBottom(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  messages: Message[],
+) {
   const currentUserId = useAuthStore((state) => state.user?.id);
 
   const bottomRef = useRef<HTMLDivElement>(null);

@@ -30,7 +30,7 @@ import {
 import { MessageMention } from './entities/message-mention.entity';
 import { MessageReaction } from './entities/message-reaction.entity';
 import { MessageRead } from './entities/message-read.entity';
-import { Message, MessageType } from './entities/message.entity';
+import { Message, MessageType, ThreadSummary } from './entities/message.entity';
 import { findMentionedUserIds } from './mentions';
 import { isValidReactionEmoji } from './reaction-emoji';
 import { MAX_UPLOAD_BYTES, isUploadUrl } from '../uploads/uploads.constants';
@@ -53,6 +53,7 @@ const SEARCH_RESULT_FIELDS = {
   id: true,
   conversationId: true,
   senderId: true,
+  threadId: true,
   type: true,
   content: true,
   fileName: true,
@@ -97,12 +98,17 @@ export class MessagesService {
       createMessageDto.conversationId,
       createMessageDto.replyToId,
     );
+    const threadId = await this.validateThread(
+      createMessageDto.conversationId,
+      createMessageDto.threadId,
+    );
 
     const message = await this.messageRepository.save(
       this.messageRepository.create({
         conversationId: createMessageDto.conversationId,
         senderId,
         replyToId,
+        threadId,
         ...attachment,
       }),
     );
@@ -112,7 +118,89 @@ export class MessagesService {
     );
     await this.saveMentions(message);
 
-    return this.findOne(message.id);
+    const saved = await this.findOne(message.id);
+    if (threadId) await this.attachThreads([saved]);
+
+    return saved;
+  }
+
+  // Thread chỉ có một cấp: tin gốc phải nằm ở khung chat chính của cùng cuộc trò chuyện.
+  private async validateThread(
+    conversationId: string,
+    threadId?: string | null,
+  ) {
+    if (threadId === undefined || threadId === null) return null;
+
+    const root = isUUID(threadId)
+      ? await this.messageRepository.findOne({
+          where: { id: threadId, conversationId, threadId: IsNull() },
+          select: { id: true },
+        })
+      : null;
+
+    if (!root) {
+      throw new BadRequestException('Tin gốc của thread không tồn tại');
+    }
+
+    return root.id;
+  }
+
+  // Tin trả lời cũng được gắn tóm tắt của thread chứa nó, để client cập nhật số trả lời ở tin gốc.
+  private async attachThreads(messages: Message[]) {
+    if (messages.length === 0) return messages;
+
+    const summaries = await this.findThreadSummaries(
+      messages.map((message) => message.threadId ?? message.id),
+    );
+    for (const message of messages) {
+      message.thread = summaries.get(message.threadId ?? message.id) ?? null;
+    }
+
+    return messages;
+  }
+
+  private async findThreadSummaries(rootIds: string[]) {
+    const inRoots = In(rootIds);
+    const rows = await this.messageRepository.find({
+      where: [{ id: inRoots }, { threadId: inRoots }],
+      select: { id: true, threadId: true, senderId: true, createdAt: true },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+
+    const summaries = new Map<string, ThreadSummary>();
+    for (const rootId of new Set(rootIds)) {
+      const replies = rows.filter((row) => row.threadId === rootId);
+      if (replies.length === 0) continue;
+
+      const members = rows.filter(
+        (row) => row.id === rootId || row.threadId === rootId,
+      );
+      summaries.set(rootId, {
+        replyCount: replies.length,
+        lastReplyAt: replies[replies.length - 1].createdAt,
+        userIds: [...new Set(members.map((row) => row.senderId))],
+      });
+    }
+
+    return summaries;
+  }
+
+  // Trả về tin gốc đứng đầu, sau đó là mọi tin trả lời xếp cũ -> mới.
+  async findThread(rootId: string) {
+    const root = await this.findOne(rootId);
+    if (root.threadId) {
+      throw new BadRequestException('Tin này đã nằm trong một thread');
+    }
+
+    const replies = await this.messageRepository.find({
+      where: { threadId: root.id },
+      relations: WITH_SENDER_READS_AND_REACTIONS,
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+    await this.attachReplyTo(replies);
+    await this.attachThreads([root]);
+
+    return [root, ...replies];
   }
 
   // Tin gốc phải nằm cùng cuộc trò chuyện, không thì người ngoài đọc được tin của đoạn chat khác qua bản trích dẫn.
@@ -262,9 +350,9 @@ export class MessagesService {
       return { messages: [] as Message[], hasMore: false };
     }
 
-    let where: FindOptionsWhere<Message> | FindOptionsWhere<Message>[] = {
-      conversationId,
-    };
+    const inMainChat = { conversationId, threadId: IsNull() };
+    let where: FindOptionsWhere<Message> | FindOptionsWhere<Message>[] =
+      inMainChat;
 
     if (before) {
       const cursor = await this.messageRepository.findOne({
@@ -277,9 +365,9 @@ export class MessagesService {
 
       // Hai tin có thể trùng đúng từng mili-giây nên khi bằng nhau thì so tiếp theo id.
       where = [
-        { conversationId, createdAt: LessThan(cursor.createdAt) },
+        { ...inMainChat, createdAt: LessThan(cursor.createdAt) },
         {
-          conversationId,
+          ...inMainChat,
           createdAt: cursor.createdAt,
           id: LessThan(cursor.id),
         },
@@ -297,6 +385,7 @@ export class MessagesService {
     const hasMore = rows.length > limit;
 
     const messages = await this.attachReplyTo(rows.slice(0, limit).reverse());
+    await this.attachThreads(messages);
 
     return { messages, hasMore };
   }
@@ -346,12 +435,20 @@ export class MessagesService {
       );
     }
 
+    // Xoá tin gốc thì các tin trả lời bị xoá theo nhờ ON DELETE CASCADE.
     await this.messageRepository.delete(messageId);
+
+    const threadId = message.threadId ?? null;
+    const summaries = threadId
+      ? await this.findThreadSummaries([threadId])
+      : undefined;
 
     return {
       message: 'Đã xoá tin nhắn',
       messageId,
       conversationId: message.conversationId,
+      threadId,
+      thread: (threadId && summaries?.get(threadId)) || null,
     };
   }
 
@@ -497,16 +594,24 @@ export class MessagesService {
       );
     }
 
+    if (target.threadId) {
+      throw new BadRequestException(
+        'Không đánh dấu chưa đọc được tin trong thread',
+      );
+    }
+
     // Trùng mili-giây thì so tiếp theo id (giống phân trang ở findByConversation).
     const newerOrSame = await this.messageRepository.find({
       where: [
         {
           conversationId: target.conversationId,
+          threadId: IsNull(),
           senderId: Not(userId),
           createdAt: MoreThan(target.createdAt),
         },
         {
           conversationId: target.conversationId,
+          threadId: IsNull(),
           senderId: Not(userId),
           createdAt: target.createdAt,
           id: Not(LessThan(target.id)),
