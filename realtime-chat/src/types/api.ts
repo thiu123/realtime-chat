@@ -140,6 +140,7 @@ export type CallSignalData =
 
 export interface ApiMessageSearchResult {
   messages: ApiMessage[];
+  hasMore: boolean;
 }
 
 export interface ApiBookmark {

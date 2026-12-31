@@ -119,6 +119,68 @@ describe('MessagesService: thread', () => {
     );
   });
 
+  it('findJoinedThreads: thread có trả lời mới nhất đứng đầu, mỗi thread một lần', async () => {
+    const OLD_ROOT_ID = '44444444-4444-4444-8444-444444444444';
+    const at = (time: string) => new Date(`2026-01-01T${time}:00.000Z`);
+    const oldRoot = row(OLD_ROOT_ID, null, ME);
+    const root = row(ROOT_ID, null, OTHER);
+    const replies = [
+      { ...row('r1', OLD_ROOT_ID, OTHER), createdAt: at('01:00') },
+      { ...row('r2', ROOT_ID, ME), createdAt: at('02:00') },
+      { ...row('r3', ROOT_ID, ME), createdAt: at('03:00') },
+    ];
+    messageRepository.find
+      .mockResolvedValueOnce(replies)
+      .mockResolvedValueOnce([oldRoot, root, ...replies])
+      .mockResolvedValueOnce([oldRoot, root]);
+
+    const { threads, hasMore } = await service.findJoinedThreads(
+      [CONVERSATION_ID],
+      ME,
+    );
+
+    expect(threads.map((thread) => thread.id)).toEqual([ROOT_ID, OLD_ROOT_ID]);
+    expect(threads[0].thread.replyCount).toBe(2);
+    expect(hasMore).toBe(false);
+  });
+
+  it('findJoinedThreads: không ở đoạn chat nào thì không truy vấn', async () => {
+    await expect(service.findJoinedThreads([], ME)).resolves.toEqual({
+      threads: [],
+      hasMore: false,
+    });
+    expect(messageRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('findJoinedThreads: 55 thread thì trang đầu 50, trang sau đủ 5 còn lại', async () => {
+    const roots = Array.from({ length: 55 }, (_, i) =>
+      row(`root-${i}`, null, ME),
+    );
+    const replies = roots.map((root, i) => ({
+      ...row(`reply-${i}`, root.id, OTHER),
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+    }));
+    const mockPage = () =>
+      messageRepository.find
+        .mockResolvedValueOnce(replies)
+        .mockResolvedValueOnce(replies)
+        .mockResolvedValueOnce(roots);
+
+    mockPage();
+    const first = await service.findJoinedThreads([CONVERSATION_ID], ME);
+    mockPage();
+    const second = await service.findJoinedThreads(
+      [CONVERSATION_ID],
+      ME,
+      first.threads[49].thread.lastReplyAt,
+    );
+
+    expect([first.threads.length, first.hasMore]).toEqual([50, true]);
+    expect([second.threads.length, second.hasMore]).toEqual([5, false]);
+    const ids = [...first.threads, ...second.threads].map(({ id }) => id);
+    expect(new Set(ids).size).toBe(55);
+  });
+
   it('xoá tin trả lời cuối cùng thì tóm tắt thread về null', async () => {
     messageRepository.findOne.mockResolvedValue(row(REPLY_ID, ROOT_ID, ME));
     messageRepository.find.mockResolvedValue([row(ROOT_ID, null, OTHER)]);

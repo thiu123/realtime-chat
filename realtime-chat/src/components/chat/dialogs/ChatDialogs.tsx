@@ -8,12 +8,14 @@ import { PinnedMessagesDialog } from "./PinnedMessagesDialog";
 import { ProfileDialog } from "./ProfileDialog";
 import { ReportDialog } from "./ReportDialog";
 import { SavedItemsDialog } from "./SavedItemsDialog";
+import { ThreadsDialog } from "./ThreadsDialog";
 
 export function ChatDialogs() {
   return (
     <>
       <PinnedMessagesDialog />
       <SavedItemsDialog />
+      <ThreadsDialog />
       <BlockedUsersDialog />
       <ChangePasswordDialog />
       <ProfileDialog />

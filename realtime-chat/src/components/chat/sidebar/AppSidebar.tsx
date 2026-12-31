@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, ChevronDown, Inbox, Search } from "lucide-react";
+import { Bookmark, ChevronDown, Inbox, MessagesSquare, Search } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { ChannelsMenu } from "./ChannelsMenu";
@@ -73,6 +73,9 @@ export function AppSidebar() {
   const keyword = useChatStore((state) => state.searchKeyword);
   const savedCount = useSavedStore((state) => state.items.length);
   const setSavedDialogOpen = useUiStore((state) => state.setSavedDialogOpen);
+  const setThreadsDialogOpen = useUiStore(
+    (state) => state.setThreadsDialogOpen,
+  );
 
   const setBrowseChannelsOpen = useUiStore(
     (state) => state.setBrowseChannelsOpen,
@@ -137,6 +140,15 @@ export function AppSidebar() {
               {unreadCount}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setThreadsDialogOpen(true)}
+          className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-board-muted transition-colors duration-[var(--dur-micro)] hover:bg-board-2 hover:text-board-type focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [@media(pointer:coarse)]:h-11"
+        >
+          <MessagesSquare aria-hidden="true" className="size-4" />
+          <span className="flex-1 text-left">Threads</span>
         </button>
 
         <button

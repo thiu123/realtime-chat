@@ -126,10 +126,11 @@ export const MESSAGE_PAGE_SIZE = 30;
 export const getMessages = async (
   conversationId: string,
   before?: string,
+  limit = MESSAGE_PAGE_SIZE,
 ): Promise<ApiMessagePage> => {
   const response = await api.get<ApiMessagePage>(
     `/messages/conversation/${conversationId}`,
-    { params: { before, limit: MESSAGE_PAGE_SIZE } },
+    { params: { before, limit } },
   );
   return response.data;
 };
@@ -137,6 +138,15 @@ export const getMessages = async (
 // Phần tử đầu là tin gốc, sau đó là các tin trả lời cũ -> mới.
 export const getThread = async (rootId: string): Promise<ApiMessage[]> => {
   const response = await api.get<ApiMessage[]>(`/messages/${rootId}/thread`);
+  return response.data;
+};
+
+// before = lastReplyAt của thread cuối cùng đang có, để lấy trang tiếp theo.
+export const getJoinedThreads = async (before?: string) => {
+  const response = await api.get<{ threads: ApiMessage[]; hasMore: boolean }>(
+    "/messages/threads",
+    { params: { before } },
+  );
   return response.data;
 };
 
@@ -151,14 +161,14 @@ export const updateUserProfile = async (
 
 export const searchMessages = async (
   query: string,
-  options: { conversationId?: string; limit?: number; signal?: AbortSignal } = {},
-): Promise<ApiMessage[]> => {
-  const { conversationId, limit, signal } = options;
+  options: { before?: string; signal?: AbortSignal } = {},
+): Promise<ApiMessageSearchResult> => {
+  const { before, signal } = options;
   const response = await api.get<ApiMessageSearchResult>("/messages/search", {
-    params: { q: query, conversationId, limit },
+    params: { q: query, before },
     signal,
   });
-  return response.data.messages;
+  return response.data;
 };
 
 export const getPinnedMessages = async (

@@ -263,9 +263,10 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
 
   describe('search', () => {
     it('không có cuộc trò chuyện nào hoặc từ khoá rỗng thì trả rỗng, không truy vấn', async () => {
-      await expect(service.search([], 'abc')).resolves.toEqual([]);
+      const empty = { messages: [], hasMore: false };
+      await expect(service.search([], 'abc')).resolves.toEqual(empty);
       await expect(service.search([CONVERSATION_ID], '   ')).resolves.toEqual(
-        [],
+        empty,
       );
       expect(messageRepository.find).not.toHaveBeenCalled();
     });
@@ -298,8 +299,32 @@ describe('MessagesService: tin nhắn mới, tìm kiếm, ghim, chưa đọc', (
       expect(options.where).toHaveLength(2);
       expect(options.where[0]).toHaveProperty('content');
       expect(options.where[1]).toHaveProperty('fileName');
-      expect(options.take).toBe(50);
+      expect(options.take).toBe(51);
       expect(options.select).not.toHaveProperty('imageUrl');
+    });
+
+    it('còn kết quả thì hasMore = true và bỏ tin dư', async () => {
+      messageRepository.find.mockResolvedValue([
+        { id: 'a' },
+        { id: 'b' },
+        { id: 'c' },
+      ]);
+
+      await expect(
+        service.search([CONVERSATION_ID], 'abc', 2),
+      ).resolves.toEqual({
+        messages: [{ id: 'a' }, { id: 'b' }],
+        hasMore: true,
+      });
+    });
+
+    it('tin mốc không thuộc đoạn chat của mình thì báo lỗi, không tìm', async () => {
+      messageRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.search([CONVERSATION_ID], 'abc', 20, MESSAGE_ID),
+      ).rejects.toThrow('Không tìm thấy tin nhắn mốc');
+      expect(messageRepository.find).not.toHaveBeenCalled();
     });
   });
 

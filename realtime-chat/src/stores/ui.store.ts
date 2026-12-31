@@ -7,6 +7,7 @@ interface UiState {
   lightbox: { src: string; description: string } | null;
   pinnedDialogOpen: boolean;
   savedDialogOpen: boolean;
+  threadsDialogOpen: boolean;
   blockedDialogOpen: boolean;
   passwordDialogOpen: boolean;
   profileDialogOpen: boolean;
@@ -37,6 +38,7 @@ interface UiActions {
   closeLightbox: () => void;
   setPinnedDialogOpen: (open: boolean) => void;
   setSavedDialogOpen: (open: boolean) => void;
+  setThreadsDialogOpen: (open: boolean) => void;
   setBlockedDialogOpen: (open: boolean) => void;
   setPasswordDialogOpen: (open: boolean) => void;
   setProfileDialogOpen: (open: boolean) => void;
@@ -62,6 +64,7 @@ const initialState: UiState = {
   lightbox: null,
   pinnedDialogOpen: false,
   savedDialogOpen: false,
+  threadsDialogOpen: false,
   blockedDialogOpen: false,
   passwordDialogOpen: false,
   profileDialogOpen: false,
@@ -92,6 +95,7 @@ export const useUiStore = create<UiState & UiActions>((set) => ({
 
   setPinnedDialogOpen: (open) => set({ pinnedDialogOpen: open }),
   setSavedDialogOpen: (open) => set({ savedDialogOpen: open }),
+  setThreadsDialogOpen: (open) => set({ threadsDialogOpen: open }),
   setBlockedDialogOpen: (open) => set({ blockedDialogOpen: open }),
   setPasswordDialogOpen: (open) => set({ passwordDialogOpen: open }),
   setProfileDialogOpen: (open) => set({ profileDialogOpen: open }),

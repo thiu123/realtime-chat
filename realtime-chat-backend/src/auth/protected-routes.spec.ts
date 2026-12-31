@@ -59,7 +59,10 @@ describe('Route REST cần đăng nhập', () => {
       .mockResolvedValue({ messages: [], hasMore: false }),
     findOne: jest.fn(),
     findPinned: jest.fn().mockResolvedValue([]),
-    search: jest.fn().mockResolvedValue([]),
+    search: jest.fn().mockResolvedValue({ messages: [], hasMore: false }),
+    findJoinedThreads: jest
+      .fn()
+      .mockResolvedValue({ threads: [], hasMore: false }),
   };
   const bookmarksService = {
     list: jest.fn().mockResolvedValue({ bookmarks: [] }),
@@ -132,6 +135,7 @@ describe('Route REST cần đăng nhập', () => {
     ['get', `/messages/conversation/${CONVERSATION_ID}`],
     ['get', `/messages/${CONVERSATION_ID}`],
     ['get', '/messages/search?q=abc'],
+    ['get', '/messages/threads'],
     ['get', `/messages/conversation/${CONVERSATION_ID}/pinned`],
     ['get', '/bookmarks'],
     ['put', `/bookmarks/${CONVERSATION_ID}`],
@@ -218,7 +222,9 @@ describe('Route REST cần đăng nhập', () => {
       conversationsService.findIdsByUserId.mockResolvedValue([CONVERSATION_ID]);
 
       await request(app.getHttpServer())
-        .get('/messages/search?q=%20hợp%20đồng%20&limit=5')
+        .get(
+          `/messages/search?q=%20hợp%20đồng%20&limit=5&before=${CONVERSATION_ID}`,
+        )
         .set(auth())
         .expect(200);
 
@@ -229,6 +235,7 @@ describe('Route REST cần đăng nhập', () => {
         [CONVERSATION_ID],
         'hợp đồng',
         5,
+        CONVERSATION_ID,
       );
     });
 
@@ -240,20 +247,49 @@ describe('Route REST cần đăng nhập', () => {
         .set(auth())
         .expect(200);
 
-      expect(messagesService.search).toHaveBeenCalledWith([], 'abc', 20);
+      expect(messagesService.search).toHaveBeenCalledWith(
+        [],
+        'abc',
+        20,
+        undefined,
+      );
     });
 
-    it.each(['', '?q=', '?q=%20%20', `?q=${'a'.repeat(101)}`, '?q=a&limit=0'])(
-      'tham số sai %s -> 400',
-      async (query) => {
-        await request(app.getHttpServer())
-          .get(`/messages/search${query}`)
-          .set(auth())
-          .expect(400);
+    it.each([
+      '',
+      '?q=',
+      '?q=%20%20',
+      `?q=${'a'.repeat(101)}`,
+      '?q=a&limit=0',
+      '?q=a&before=x',
+    ])('tham số sai %s -> 400', async (query) => {
+      await request(app.getHttpServer())
+        .get(`/messages/search${query}`)
+        .set(auth())
+        .expect(400);
 
-        expect(messagesService.search).not.toHaveBeenCalled();
-      },
+      expect(messagesService.search).not.toHaveBeenCalled();
+    });
+  });
+
+  it('danh sách thread: chỉ trong đoạn chat của người trong token, không bị hiểu là /messages/:id', async () => {
+    conversationsService.findIdsByUserId.mockResolvedValue([CONVERSATION_ID]);
+
+    await request(app.getHttpServer())
+      .get('/messages/threads?before=2026-01-01T00:00:00.000Z')
+      .set(auth())
+      .expect(200, { threads: [], hasMore: false });
+    await request(app.getHttpServer())
+      .get('/messages/threads?before=abc')
+      .set(auth())
+      .expect(400);
+
+    expect(messagesService.findJoinedThreads).toHaveBeenCalledWith(
+      [CONVERSATION_ID],
+      ALICE.id,
+      new Date('2026-01-01T00:00:00.000Z'),
     );
+    expect(messagesService.findOne).not.toHaveBeenCalled();
   });
 
   it('danh sách ghim: phải là thành viên (404 nếu không)', async () => {

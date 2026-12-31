@@ -53,7 +53,8 @@ function MessageSearchResultItem({ result }: { result: MessageSnippet }) {
 }
 
 export function MessageSearchResults() {
-  const { query, results, loading, error } = useMessageSearch();
+  const { query, results, loading, error, hasMore, more, loadMore } =
+    useMessageSearch();
 
   if (!query) return null;
 
@@ -88,6 +89,24 @@ export function MessageSearchResults() {
           <MessageSearchResultItem result={result} />
         </li>
       ))}
+
+      {hasMore && (
+        <li>
+          {more === "error" && (
+            <p role="alert" className="px-2 py-1 text-sm text-board-muted">
+              Couldn’t load more results.
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={more === "loading"}
+            onClick={() => void loadMore()}
+            className="w-full cursor-pointer rounded-md px-2 py-1.5 text-sm font-medium text-board-type transition-colors duration-[var(--dur-micro)] hover:bg-board-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55"
+          >
+            {more === "loading" ? "Loading…" : "Load more"}
+          </button>
+        </li>
+      )}
     </ul>
   );
 }

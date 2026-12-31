@@ -46,6 +46,8 @@ const MAX_PINNED_PER_CONVERSATION = 50;
 
 const MAX_SEARCH_RESULTS = 50;
 
+const THREADS_PAGE_SIZE = 50;
+
 const MAX_FILE_NAME_LENGTH = 255;
 
 // Cố ý bỏ imageUrl: tin ảnh cũ lưu cả base64, kết quả tìm kiếm không cần và rất nặng.
@@ -201,6 +203,59 @@ export class MessagesService {
     await this.attachThreads([root]);
 
     return [root, ...replies];
+  }
+
+  // Thread mà mình viết tin gốc hoặc đã trả lời, thread có trả lời mới nhất đứng đầu.
+  async findJoinedThreads(
+    conversationIds: string[],
+    userId: string,
+    before?: Date,
+  ) {
+    const empty = { threads: [], hasMore: false };
+    if (conversationIds.length === 0) return empty;
+
+    const inConversations = In(conversationIds);
+    const replies = await this.messageRepository.find({
+      where: [
+        {
+          conversationId: inConversations,
+          threadId: Not(IsNull()),
+          senderId: userId,
+        },
+        { conversationId: inConversations, threadRoot: { senderId: userId } },
+      ],
+      select: { id: true, threadId: true },
+    });
+    const rootIds = [
+      ...new Set(
+        replies
+          .map((reply) => reply.threadId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (rootIds.length === 0) return empty;
+
+    const summaries = await this.findThreadSummaries(rootIds);
+    const remaining = [...summaries]
+      .filter(([, { lastReplyAt }]) => !before || lastReplyAt < before)
+      .sort(
+        ([, a], [, b]) => b.lastReplyAt.getTime() - a.lastReplyAt.getTime(),
+      );
+    const page = remaining.slice(0, THREADS_PAGE_SIZE);
+
+    const roots = await this.messageRepository.find({
+      where: { id: In(page.map(([rootId]) => rootId)) },
+      select: SEARCH_RESULT_FIELDS,
+      relations: { sender: true },
+    });
+    const rootById = new Map(roots.map((root) => [root.id, root]));
+
+    const threads = page.flatMap(([rootId, thread]) => {
+      const root = rootById.get(rootId);
+      return root ? [{ ...root, thread }] : [];
+    });
+
+    return { threads, hasMore: remaining.length > page.length };
   }
 
   // Tin gốc phải nằm cùng cuộc trò chuyện, không thì người ngoài đọc được tin của đoạn chat khác qua bản trích dẫn.
@@ -453,26 +508,51 @@ export class MessagesService {
   }
 
   // LIKE '%từ khoá%' không dùng được index nên quét toàn bộ tin của các cuộc trò chuyện đó; dữ liệu lớn thì chuyển sang FULLTEXT.
-  async search(conversationIds: string[], keyword: string, limit = 20) {
+  async search(
+    conversationIds: string[],
+    keyword: string,
+    limit = 20,
+    before?: string,
+  ) {
     const text = keyword.trim();
     if (conversationIds.length === 0 || text.length === 0) {
-      return [];
+      return { messages: [] as Message[], hasMore: false };
     }
 
     // `%` và `_` là ký tự đặc biệt của LIKE; người dùng gõ "50%" thì phải hiểu là chữ "50%".
     const pattern = `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
     const inConversations = In(conversationIds);
 
-    return this.messageRepository.find({
-      where: [
-        { conversationId: inConversations, content: Like(pattern) },
-        { conversationId: inConversations, fileName: Like(pattern) },
-      ],
+    let olderThanCursor: FindOptionsWhere<Message>[] = [{}];
+    if (before) {
+      const cursor = await this.messageRepository.findOne({
+        where: { id: before, conversationId: inConversations },
+      });
+      if (!cursor) {
+        throw new NotFoundException('Không tìm thấy tin nhắn mốc');
+      }
+      olderThanCursor = [
+        { createdAt: LessThan(cursor.createdAt) },
+        { createdAt: cursor.createdAt, id: LessThan(cursor.id) },
+      ];
+    }
+
+    const pageSize = Math.min(limit, MAX_SEARCH_RESULTS);
+    const rows = await this.messageRepository.find({
+      where: olderThanCursor.flatMap((older) => [
+        { conversationId: inConversations, content: Like(pattern), ...older },
+        { conversationId: inConversations, fileName: Like(pattern), ...older },
+      ]),
       select: SEARCH_RESULT_FIELDS,
       relations: { sender: true },
       order: { createdAt: 'DESC', id: 'DESC' },
-      take: Math.min(limit, MAX_SEARCH_RESULTS),
+      take: pageSize + 1,
     });
+
+    return {
+      messages: rows.slice(0, pageSize),
+      hasMore: rows.length > pageSize,
+    };
   }
 
   async findPinned(conversationId: string) {

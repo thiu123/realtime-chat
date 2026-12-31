@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ConversationsService } from '../conversations/conversations.service';
 import type { User } from '../users/entities/user.entity';
 import { FindMessagesQueryDto } from './dto/find-messages-query.dto';
+import { FindThreadsQueryDto } from './dto/find-threads-query.dto';
 import {
   DEFAULT_SEARCH_LIMIT,
   SearchMessagesQueryDto,
@@ -62,13 +63,28 @@ export class MessagesController {
       ? myConversationIds.filter((id) => id === query.conversationId)
       : myConversationIds;
 
-    const messages = await this.messagesService.search(
+    return this.messagesService.search(
       scope,
       query.q,
       query.limit ?? DEFAULT_SEARCH_LIMIT,
+      query.before,
     );
+  }
 
-    return { messages };
+  // Cũng phải khai báo TRƯỚC @Get(':id').
+  @Get('threads')
+  async findJoinedThreads(
+    @CurrentUser() user: User,
+    @Query() { before }: FindThreadsQueryDto,
+  ) {
+    const conversationIds = await this.conversationsService.findIdsByUserId(
+      user.id,
+    );
+    return this.messagesService.findJoinedThreads(
+      conversationIds,
+      user.id,
+      before,
+    );
   }
 
   @Get(':id/thread')

@@ -10,8 +10,8 @@ interface SnippetListItemProps {
   snippet: MessageSnippet;
   subtitle?: string;
   onOpen: () => void;
-  removeLabel: string;
-  onRemove: () => void;
+  removeLabel?: string;
+  onRemove?: () => void;
 }
 
 export function SnippetListItem({
@@ -50,9 +50,11 @@ export function SnippetListItem({
         )}
       </button>
 
-      <Button variant="ghost" size="sm" onClick={onRemove} className="shrink-0">
-        {removeLabel}
-      </Button>
+      {onRemove && (
+        <Button variant="ghost" size="sm" onClick={onRemove} className="shrink-0">
+          {removeLabel}
+        </Button>
+      )}
     </li>
   );
 }

@@ -28,6 +28,10 @@ export class SearchMessagesQueryDto {
   conversationId?: string;
 
   @IsOptional()
+  @IsUUID('all', { message: 'before không hợp lệ' })
+  before?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'limit phải là số nguyên' })
   @Min(1)

@@ -10,6 +10,9 @@ import { useUiStore } from "@/stores/ui.store";
 
 const MAX_JUMP_PAGES = 10;
 
+// Mức tối đa backend cho phép, để tới tin cũ bằng ít request hơn.
+const JUMP_PAGE_SIZE = 100;
+
 const HIGHLIGHT_MS = 2500;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -94,7 +97,11 @@ export function useJumpToMessage() {
 
         chat().setOlderStatus({ loading: true, error: false });
         try {
-          const data = await getMessages(conversationId, chat().messages[0].id);
+          const data = await getMessages(
+            conversationId,
+            chat().messages[0].id,
+            JUMP_PAGE_SIZE,
+          );
           // Sang đoạn chat khác trong lúc chờ: store đã tự xoá trạng thái đang tải.
           if (chat().activeConversationId !== conversationId) return;
 
@@ -116,7 +123,11 @@ export function useJumpToMessage() {
       chat().setJumpTarget(null);
       useUiStore
         .getState()
-        .showNotice("Couldn’t find that message. It may have been deleted.");
+        .showNotice(
+          chat().hasMoreMessages
+            ? "Couldn’t reach that message. Scroll up to load older ones."
+            : "Couldn’t find that message. It may have been deleted.",
+        );
     };
 
     void find();
